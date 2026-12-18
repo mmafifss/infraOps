@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Network, Plus } from 'lucide-react';
 import { apiFetch, ApiRequestError } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { EmptyState, ErrorState, LoadingSkeleton, StatusBadge, useToast } from '../components/ui';
+import { EmptyState, ErrorState, LoadingSkeleton, Modal, StatusBadge, useToast } from '../components/ui';
 
 interface SubnetRow {
   id: string;
@@ -83,23 +83,35 @@ export function IpamPage() {
   });
 
   const assignIpMutation = useMutation({
-    mutationFn: () =>
-      apiFetch('/api/v1/ip-addresses', {
+    mutationFn: () => {
+      const targetIp = ipForm.ipAddress.trim();
+      const existing = subnetDetailQuery.data?.data.ipMap.find((c) => c.ipAddress === targetIp);
+      if (existing?.id) {
+        return apiFetch(`/api/v1/ip-addresses/${existing.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            status: ipForm.status,
+            notes: ipForm.notes || null,
+          }),
+        });
+      }
+      return apiFetch('/api/v1/ip-addresses', {
         method: 'POST',
         body: JSON.stringify({
           subnetId: activeSubnetId,
-          ipAddress: ipForm.ipAddress,
+          ipAddress: targetIp,
           status: ipForm.status,
           notes: ipForm.notes || null,
         }),
-      }),
+      });
+    },
     onSuccess: () => {
-      pushToast('IP berhasil didaftarkan', 'success');
+      pushToast('Status IP berhasil disimpan', 'success');
       setIpForm({ ipAddress: '', status: 'used', notes: '' });
       qc.invalidateQueries({ queryKey: ['subnets'] });
     },
     onError: (err) => {
-      pushToast(err instanceof ApiRequestError ? err.message : 'Gagal mendaftarkan IP', 'error');
+      pushToast(err instanceof ApiRequestError ? err.message : 'Gagal menyimpan status IP', 'error');
     },
   });
 
@@ -133,52 +145,78 @@ export function IpamPage() {
         )}
       </div>
 
-      {showCreateSubnet && canEdit && (
-        <form
-          onSubmit={handleCreateSubnet}
-          className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 grid grid-cols-1 gap-2 sm:grid-cols-6 text-xs"
-        >
-          <input
-            required
-            placeholder="Nama Subnet *"
-            value={subnetForm.name}
-            onChange={(e) => setSubnetForm({ ...subnetForm, name: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          />
-          <input
-            required
-            placeholder="CIDR (10.10.1.0/24) *"
-            value={subnetForm.cidr}
-            onChange={(e) => setSubnetForm({ ...subnetForm, cidr: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono"
-          />
-          <input
-            placeholder="Site (default)"
-            value={subnetForm.site}
-            onChange={(e) => setSubnetForm({ ...subnetForm, site: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          />
-          <input
-            type="number"
-            placeholder="VLAN ID"
-            value={subnetForm.vlanId}
-            onChange={(e) => setSubnetForm({ ...subnetForm, vlanId: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono"
-          />
-          <input
-            placeholder="Gateway"
-            value={subnetForm.gateway}
-            onChange={(e) => setSubnetForm({ ...subnetForm, gateway: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-sky-600 px-3 py-2 font-medium text-white hover:bg-sky-500"
-          >
-            Simpan
-          </button>
+      <Modal
+        open={showCreateSubnet && canEdit}
+        onClose={() => setShowCreateSubnet(false)}
+        title="Tambah Subnet Baru"
+        subtitle="Definisikan rentang CIDR jaringan untuk pelacakan alokasi IP."
+      >
+        <form onSubmit={handleCreateSubnet} className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
+          <div>
+            <label className="block text-slate-400 mb-1">Nama Subnet *</label>
+            <input
+              required
+              placeholder="Production LAN"
+              value={subnetForm.name}
+              onChange={(e) => setSubnetForm({ ...subnetForm, name: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">CIDR *</label>
+            <input
+              required
+              placeholder="10.10.1.0/24"
+              value={subnetForm.cidr}
+              onChange={(e) => setSubnetForm({ ...subnetForm, cidr: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Site</label>
+            <input
+              placeholder="default"
+              value={subnetForm.site}
+              onChange={(e) => setSubnetForm({ ...subnetForm, site: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">VLAN ID</label>
+            <input
+              type="number"
+              placeholder="10"
+              value={subnetForm.vlanId}
+              onChange={(e) => setSubnetForm({ ...subnetForm, vlanId: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-slate-400 mb-1">Gateway</label>
+            <input
+              placeholder="10.10.1.1"
+              value={subnetForm.gateway}
+              onChange={(e) => setSubnetForm({ ...subnetForm, gateway: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono"
+            />
+          </div>
+          <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowCreateSubnet(false)}
+              className="rounded-lg border border-slate-700 px-4 py-2 text-slate-300 hover:bg-slate-800"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-sky-600 px-4 py-2 font-medium text-white hover:bg-sky-500"
+            >
+              Simpan Subnet
+            </button>
+          </div>
         </form>
-      )}
+      </Modal>
 
       {subnetsQuery.isLoading ? (
         <LoadingSkeleton rows={4} />
@@ -294,7 +332,13 @@ export function IpamPage() {
                       <button
                         key={cell.ipAddress}
                         type="button"
-                        onClick={() => setIpForm({ ...ipForm, ipAddress: cell.ipAddress })}
+                        onClick={() =>
+                          setIpForm({
+                            ipAddress: cell.ipAddress,
+                            status: cell.status,
+                            notes: cell.notes ?? '',
+                          })
+                        }
                         title={cell.notes ?? cell.status}
                         className={`rounded border px-2 py-1.5 text-left font-mono text-[11px] transition-colors ${cls}`}
                       >
