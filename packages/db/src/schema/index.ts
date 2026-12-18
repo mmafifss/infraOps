@@ -5,3 +5,4 @@ export * from './alerting.js';
 export * from './metrics.js';
 export * from './backups.js';
 export * from './incidents.js';
+export * from './security.js';

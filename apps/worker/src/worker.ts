@@ -4,6 +4,8 @@ import type { AppEnv } from '@infraops/shared';
 import { processAlertEvent, processAlertReminders } from './engine/alert-engine.js';
 import { computeNextMonitorState } from './engine/monitor-state.js';
 import { runBackupWatch } from './jobs/backup-watch.js';
+import { runFirewallReviewJob } from './jobs/firewall-review.js';
+import { evaluateLogRules } from './jobs/log-rules-watch.js';
 import { evaluateMetricsAndSilentAgents } from './jobs/metrics-watch.js';
 import { runRollupAndPrune } from './jobs/rollup-prune.js';
 import { runProbe } from './probes/run-probe.js';
@@ -198,6 +200,7 @@ export async function executeMonitorTick(db: Database, env: AppEnv): Promise<num
 export async function startWorkerLoop(db: Database, env: AppEnv) {
   await ensureDailyPartitions(db, 'monitor_checks', 7);
   await ensureDailyPartitions(db, 'metric_samples', 7);
+  await ensureDailyPartitions(db, 'log_events', 7);
   let stopped = false;
 
   const probeTimer = setInterval(async () => {
@@ -214,6 +217,8 @@ export async function startWorkerLoop(db: Database, env: AppEnv) {
     try {
       await evaluateMetricsAndSilentAgents(db, env.APP_SECRET_KEY);
       await runBackupWatch(db, env.APP_SECRET_KEY);
+      await evaluateLogRules(db, env.APP_SECRET_KEY);
+      await runFirewallReviewJob(db, env.APP_SECRET_KEY);
     } catch (err) {
       console.error('Worker watch tick error:', err);
     }

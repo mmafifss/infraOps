@@ -7,6 +7,8 @@ export * from './ssrf.js';
 export * from './notifier.js';
 export * from './backup-score.js';
 export * from './cron.js';
+export * from './port-scan.js';
+export * from './log-parser.js';
 
 export const APP_NAME = 'InfraOps Hub';
 

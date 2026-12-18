@@ -39,3 +39,15 @@
 - [x] T-210: Runbook editor Markdown + versi + FTS + kontak eskalasi
 - [x] T-211: Dashboard MTTR/MTTD, frekuensi downtime, kategori terbanyak
 - [x] T-212: Tab Incidents/Runbooks/Backups di halaman aset + runbook terkait di detail insiden
+
+## Fase 3 — Security & Audit
+- [x] T-301: Migrasi `firewall_rules, firewall_rule_history` + CRUD
+- [x] T-302: Job review firewall (H-14/H-7/H-1/expired) + workflow extend/approve/close
+- [x] T-303: UI Firewall Audit + export CSV/PDF (sanitasi CSV injection)
+- [x] T-304: Import daftar port terbuka (`nmap -oX` / `ss -tlnp`) & deteksi port tak tercatat
+- [x] T-305: Migrasi `log_events (partisi), log_hourly_stats, log_rules` + `POST /logs/ingest`
+- [x] T-306: Parser Nginx, `sshd`, UFW/iptables
+- [x] T-307: Engine `log_rules` threshold + default rules
+- [x] T-308: UI Logs & Security (grafik 5xx, top IP brute force, viewer monospace)
+- [x] T-309: Korelasi D5 log/alert port -> firewall rule
+- [x] T-310: Panduan integrasi log (`docs/LOG_INGEST.md`)

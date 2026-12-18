@@ -27,8 +27,10 @@ import { registerAssetRoutes } from './routes/assets.js';
 import { registerAuditLogRoutes } from './routes/audit-logs.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerBackupRoutes } from './routes/backups.js';
+import { registerFirewallRoutes } from './routes/firewall.js';
 import { registerIncidentRoutes } from './routes/incidents.js';
 import { registerIpamRoutes } from './routes/ipam.js';
+import { registerLogRoutes } from './routes/logs.js';
 import { registerMetricsRoutes } from './routes/metrics.js';
 import { registerMonitorRoutes } from './routes/monitors.js';
 import { registerOverviewRoutes } from './routes/overview.js';
@@ -150,6 +152,8 @@ export async function buildApp({ db, env, sseBroker }: BuildAppOptions) {
   registerBackupRoutes(app, db, auth);
   registerIncidentRoutes(app, db, auth);
   registerRunbookRoutes(app, db, auth);
+  registerFirewallRoutes(app, db, auth);
+  registerLogRoutes(app, db, auth);
   registerOverviewRoutes(app, db, auth);
   registerSseRoutes(app, auth, broker);
 

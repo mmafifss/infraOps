@@ -27,6 +27,6 @@ export async function createTestDb(): Promise<{ db: Database; pool: DbPool; env:
 
 export async function truncateIdentityTables(db: ReturnType<typeof createDb>['db']) {
   await db.execute(
-    sql`TRUNCATE TABLE contacts, runbook_versions, runbooks, incident_events, incidents, restore_tests, backup_runs, backup_jobs, metric_samples, notification_log, alert_routes, notification_channels, alerts, maintenance_windows, monitor_daily_stats, monitor_checks, monitors, ip_addresses, subnets, assets, audit_log, sessions, api_tokens, users, settings CASCADE`,
+    sql`TRUNCATE TABLE log_rules, log_hourly_stats, log_events, firewall_rule_history, firewall_rules, contacts, runbook_versions, runbooks, incident_events, incidents, restore_tests, backup_runs, backup_jobs, metric_samples, notification_log, alert_routes, notification_channels, alerts, maintenance_windows, monitor_daily_stats, monitor_checks, monitors, ip_addresses, subnets, assets, audit_log, sessions, api_tokens, users, settings CASCADE`,
   );
 }

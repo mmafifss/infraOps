@@ -14,7 +14,9 @@ import { OverviewPage } from './pages/OverviewPage';
 import { MonitorsPage } from './pages/MonitorsPage';
 import { AlertsPage } from './pages/AlertsPage';
 import { BackupsPage } from './pages/BackupsPage';
+import { FirewallPage } from './pages/FirewallPage';
 import { IncidentsPage } from './pages/IncidentsPage';
+import { LogsPage } from './pages/LogsPage';
 import { MaintenancePage } from './pages/MaintenancePage';
 import { RunbooksPage } from './pages/RunbooksPage';
 import './index.css';
@@ -68,6 +70,8 @@ export function App() {
                 <Route path="backups" element={<BackupsPage />} />
                 <Route path="incidents" element={<IncidentsPage />} />
                 <Route path="runbooks" element={<RunbooksPage />} />
+                <Route path="firewall" element={<FirewallPage />} />
+                <Route path="logs" element={<LogsPage />} />
                 <Route path="maintenance" element={<MaintenancePage />} />
                 <Route path="settings" element={<SettingsPage />} />
               </Route>

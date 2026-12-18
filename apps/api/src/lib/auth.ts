@@ -1,5 +1,5 @@
 import argon2 from 'argon2';
-import { count, type Database, settings, users } from '@infraops/db';
+import { count, type Database, logRules, settings, users } from '@infraops/db';
 import type { AppEnv } from '@infraops/shared';
 
 export async function hashPassword(password: string): Promise<string> {
@@ -41,5 +41,29 @@ export async function seedInitialAdminAndSettings(db: Database, env: AppEnv): Pr
       .insert(settings)
       .values({ key: item.key, value: item.value })
       .onConflictDoNothing({ target: settings.key });
+  }
+
+  const [ruleCountRow] = await db.select({ value: count() }).from(logRules);
+  if ((ruleCountRow?.value ?? 0) === 0) {
+    await db.insert(logRules).values([
+      {
+        name: 'SSH Brute Force (10 gagal / 5 menit / IP)',
+        eventType: 'brute_force',
+        windowSeconds: 300,
+        threshold: 10,
+        groupBy: 'source_ip',
+        severity: 'critical',
+        isActive: true,
+      },
+      {
+        name: 'HTTP 5xx Spike (>20 / menit / asset)',
+        eventType: 'http_5xx',
+        windowSeconds: 60,
+        threshold: 20,
+        groupBy: 'asset',
+        severity: 'critical',
+        isActive: true,
+      },
+    ]);
   }
 }

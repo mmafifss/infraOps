@@ -45,6 +45,25 @@ export async function rollupDailyMonitorStats(db: Database, targetDay?: Date): P
   return res.rowCount ?? 0;
 }
 
+export async function rollupHourlyLogStats(db: Database): Promise<number> {
+  const res = await db.execute(sql`
+    INSERT INTO log_hourly_stats (asset_id, hour, event_type, count, distinct_ips)
+    SELECT
+      asset_id,
+      date_trunc('hour', occurred_at AT TIME ZONE 'UTC') AS hour,
+      event_type,
+      COUNT(*)::int AS count,
+      COUNT(DISTINCT source_ip)::int AS distinct_ips
+    FROM log_events
+    WHERE asset_id IS NOT NULL
+    GROUP BY asset_id, date_trunc('hour', occurred_at AT TIME ZONE 'UTC'), event_type
+    ON CONFLICT (asset_id, hour, event_type) DO UPDATE SET
+      count = EXCLUDED.count,
+      distinct_ips = EXCLUDED.distinct_ips
+  `);
+  return res.rowCount ?? 0;
+}
+
 export async function runRollupAndPrune(
   db: Database,
   retentionDays: number,
@@ -53,13 +72,16 @@ export async function runRollupAndPrune(
   // Always ensure future partitions exist first
   await ensureDailyPartitions(db, 'monitor_checks', 7, now);
   await ensureDailyPartitions(db, 'metric_samples', 7, now);
+  await ensureDailyPartitions(db, 'log_events', 7, now);
   // Compute rollup BEFORE dropping partitions (per B4)
   const rolledUpRows = await rollupDailyMonitorStats(db);
+  await rollupHourlyLogStats(db);
   const cutoff = new Date(now.getTime() - retentionDays * 86_400_000);
   const droppedMonitorParts = await dropPartitionsOlderThan(db, 'monitor_checks', cutoff);
   const droppedMetricParts = await dropPartitionsOlderThan(db, 'metric_samples', cutoff);
+  const droppedLogParts = await dropPartitionsOlderThan(db, 'log_events', cutoff);
   return {
     rolledUpRows,
-    droppedPartitions: [...droppedMonitorParts, ...droppedMetricParts],
+    droppedPartitions: [...droppedMonitorParts, ...droppedMetricParts, ...droppedLogParts],
   };
 }

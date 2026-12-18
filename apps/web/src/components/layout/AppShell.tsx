@@ -14,8 +14,10 @@ import {
   LogOut,
   Network,
   Palette,
+  ScrollText,
   Search,
   Settings,
+  Shield,
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
@@ -31,6 +33,8 @@ const NAV_ITEMS = [
   { to: '/backups', label: 'Backup', icon: DatabaseBackup },
   { to: '/incidents', label: 'Insiden', icon: Flame },
   { to: '/runbooks', label: 'Runbook', icon: BookOpen },
+  { to: '/firewall', label: 'Firewall', icon: Shield },
+  { to: '/logs', label: 'Logs & Keamanan', icon: ScrollText },
   { to: '/maintenance', label: 'Maintenance', icon: CalendarClock },
   { to: '/settings', label: 'Pengaturan', icon: Settings },
   { to: '/dev/components', label: 'UI Kit', icon: Palette },
