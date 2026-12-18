@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { desc, eq, inArray, sql, type Database } from '@infraops/db';
+import { and, desc, eq, inArray, sql, type Database } from '@infraops/db';
 import {
   alerts,
   assets,
@@ -180,6 +180,50 @@ export function registerPlatformRoutes(
     },
   );
 
+  app.patch(
+    '/api/v1/services/:id',
+    {
+      preHandler: [auth.requireRole('admin', 'operator')],
+      schema: {
+        tags: ['Services'],
+        summary: 'Perbarui status atau metadata service',
+        params: IdParamSchema,
+        body: z.object({
+          name: z.string().trim().min(1).max(160).optional(),
+          tier: z.enum(['tier0', 'tier1', 'tier2', 'tier3']).optional(),
+          statusPageVisible: z.boolean().optional(),
+          currentState: z.enum(['operational', 'degraded', 'outage', 'unknown']).optional(),
+        }),
+      },
+    },
+    async (request) => {
+      const { id } = IdParamSchema.parse(request.params);
+      const body = request.body as {
+        name?: string;
+        tier?: 'tier0' | 'tier1' | 'tier2' | 'tier3';
+        statusPageVisible?: boolean;
+        currentState?: 'operational' | 'degraded' | 'outage' | 'unknown';
+      };
+      const [updated] = await db
+        .update(services)
+        .set({ ...body, updatedAt: new Date() })
+        .where(eq(services.id, id))
+        .returning();
+      if (!updated) throw new AppError(404, 'NOT_FOUND', 'Service tidak ditemukan');
+
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'service.update',
+        entityType: 'service',
+        entityId: id,
+        diff: body,
+        ip: request.ip,
+      });
+      return { data: updated };
+    },
+  );
+
+
   app.post(
     '/api/v1/services/:id/components',
     {
@@ -216,6 +260,8 @@ export function registerPlatformRoutes(
     },
   );
 
+
+
   app.post(
     '/api/v1/services/:id/dependencies',
     {
@@ -246,6 +292,37 @@ export function registerPlatformRoutes(
         ip: request.ip,
       });
       return reply.status(201).send({ ok: true });
+    },
+  );
+
+  app.delete(
+    '/api/v1/services/:id/dependencies/:depId',
+    {
+      preHandler: [auth.requireRole('admin', 'operator')],
+      schema: {
+        tags: ['Services'],
+        summary: 'Hapus dependensi antar service',
+      },
+    },
+    async (request) => {
+      const { id, depId } = request.params as { id: string; depId: string };
+      await db
+        .delete(serviceDependencies)
+        .where(
+          and(
+            eq(serviceDependencies.serviceId, id),
+            eq(serviceDependencies.dependsOnServiceId, depId),
+          ),
+        );
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'service.dependency_remove',
+        entityType: 'service',
+        entityId: id,
+        diff: { dependsOnServiceId: depId },
+        ip: request.ip,
+      });
+      return { ok: true };
     },
   );
 
@@ -361,6 +438,8 @@ export function registerPlatformRoutes(
     },
   );
 
+
+
   app.post(
     '/api/v1/oncall/overrides',
     {
@@ -406,6 +485,8 @@ export function registerPlatformRoutes(
       return reply.status(201).send({ data: created });
     },
   );
+
+
 
   app.delete(
     '/api/v1/oncall/overrides/:id',
@@ -506,6 +587,8 @@ export function registerPlatformRoutes(
     },
   );
 
+
+
   // PUBLIC Status Page API (NO AUTH, strictly zero hostnames/IPs/internal errors per D5-8)
   app.get(
     '/api/v1/status',
@@ -575,6 +658,8 @@ export function registerPlatformRoutes(
       return reply.status(201).send({ data: created });
     },
   );
+
+
 
   // 5E: Network Config Backup & Discovery
   app.get(
@@ -646,6 +731,8 @@ export function registerPlatformRoutes(
       return reply.status(201).send({ data: created });
     },
   );
+
+
 
   app.post(
     '/api/v1/network-devices/:id/backup',
@@ -874,6 +961,8 @@ export function registerPlatformRoutes(
     },
   );
 
+
+
   app.post(
     '/api/v1/discovery/scans/:id/run',
     {
@@ -967,6 +1056,8 @@ export function registerPlatformRoutes(
       return reply.status(201).send({ data: created });
     },
   );
+
+
 
   app.post(
     '/api/v1/integrations/:id/test',

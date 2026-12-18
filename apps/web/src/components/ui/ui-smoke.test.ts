@@ -5,8 +5,9 @@ import { EmptyState, LoadingSkeleton, StatusBadge } from './index';
 
 describe('UI component smoke tests', () => {
   it('renders StatusBadge with status and custom label', () => {
-    const html = renderToStaticMarkup(createElement(StatusBadge, { status: 'up', label: 'ONLINE' }));
-    expect(html).toContain('ONLINE');
+    const html = renderToStaticMarkup(createElement(StatusBadge, { status: 'up', label: 'Online' }));
+    expect(html).toContain('online');
+    expect(html).toContain('capitalize');
   });
 
   it('renders LoadingSkeleton rows', () => {

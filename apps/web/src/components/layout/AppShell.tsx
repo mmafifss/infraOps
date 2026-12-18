@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   Bell,
@@ -7,6 +7,7 @@ import {
   BookOpen,
   Boxes,
   CalendarClock,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Cpu,
@@ -33,27 +34,61 @@ import { useAuth } from '../../lib/auth';
 import { StatusBadge } from '../ui';
 import { QuickSearchModal } from './QuickSearchModal';
 
-const NAV_ITEMS = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard },
-  { to: '/assets', label: 'Aset', icon: Boxes },
-  { to: '/ipam', label: 'IPAM / Subnet', icon: Network },
-  { to: '/monitors', label: 'Monitor', icon: Activity },
-  { to: '/alerts', label: 'Alert', icon: Bell },
-  { to: '/backups', label: 'Backup', icon: DatabaseBackup },
-  { to: '/incidents', label: 'Insiden', icon: Flame },
-  { to: '/docs', label: 'Docs', icon: BookOpen },
-  { to: '/glossary', label: 'Glossary', icon: BookMarked },
-  { to: '/runbooks', label: 'Runbook (Legacy)', icon: BookOpen },
-  { to: '/firewall', label: 'Firewall', icon: Shield },
-  { to: '/logs', label: 'Logs & Keamanan', icon: ScrollText },
-  { to: '/reports', label: 'Laporan & Lisensi', icon: FileBarChart2 },
-  { to: '/services', label: 'Service Catalog', icon: GitBranch },
-  { to: '/operations', label: 'Capacity & Changes', icon: Cpu },
-  { to: '/platform', label: 'On-Call & Discovery', icon: Radar },
-  { to: '/maintenance', label: 'Maintenance', icon: CalendarClock },
-  { to: '/audit-logs', label: 'Audit Log', icon: FileSearch },
-  { to: '/settings', label: 'Pengaturan', icon: Settings },
-  { to: '/dev/components', label: 'UI Kit', icon: Palette },
+const NAV_GROUPS = [
+  {
+    id: 'utama',
+    label: 'Utama',
+    items: [{ to: '/', label: 'Overview', icon: LayoutDashboard }],
+  },
+  {
+    id: 'inventaris',
+    label: 'Inventaris & Layanan',
+    items: [
+      { to: '/assets', label: 'Aset', icon: Boxes },
+      { to: '/ipam', label: 'IPAM / Subnet', icon: Network },
+      { to: '/services', label: 'Service Catalog', icon: GitBranch },
+    ],
+  },
+  {
+    id: 'monitoring',
+    label: 'Monitoring & Insiden',
+    items: [
+      { to: '/monitors', label: 'Monitor', icon: Activity },
+      { to: '/alerts', label: 'Alert', icon: Bell },
+      { to: '/incidents', label: 'Insiden', icon: Flame },
+      { to: '/backups', label: 'Backup', icon: DatabaseBackup },
+      { to: '/platform', label: 'On-Call & Discovery', icon: Radar },
+    ],
+  },
+  {
+    id: 'operasi',
+    label: 'Operasi & Keamanan',
+    items: [
+      { to: '/operations', label: 'Capacity & Changes', icon: Cpu },
+      { to: '/maintenance', label: 'Maintenance', icon: CalendarClock },
+      { to: '/firewall', label: 'Firewall', icon: Shield },
+      { to: '/logs', label: 'Logs & Keamanan', icon: ScrollText },
+    ],
+  },
+  {
+    id: 'dokumentasi',
+    label: 'Dokumentasi',
+    items: [
+      { to: '/docs', label: 'Docs', icon: BookOpen },
+      { to: '/glossary', label: 'Glossary', icon: BookMarked },
+      { to: '/runbooks', label: 'Runbook (Legacy)', icon: BookOpen },
+    ],
+  },
+  {
+    id: 'sistem',
+    label: 'Tata Kelola & Sistem',
+    items: [
+      { to: '/reports', label: 'Laporan & Lisensi', icon: FileBarChart2 },
+      { to: '/audit-logs', label: 'Audit Log', icon: FileSearch },
+      { to: '/settings', label: 'Pengaturan', icon: Settings },
+      { to: '/dev/components', label: 'UI Kit', icon: Palette },
+    ],
+  },
 ];
 
 export function AppShell({ children }: { children?: ReactNode }) {
@@ -62,6 +97,28 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const findActiveGroupId = (pathname: string) =>
+    NAV_GROUPS.find((g) =>
+      g.items.some((i) => (i.to === '/' ? pathname === '/' : pathname.startsWith(i.to))),
+    )?.id;
+
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+    const activeId = findActiveGroupId(location.pathname);
+    return activeId ? { [activeId]: true } : {};
+  });
+
+  useEffect(() => {
+    const activeId = findActiveGroupId(location.pathname);
+    if (activeId) {
+      setOpenGroups({ [activeId]: true });
+    }
+  }, [location.pathname]);
+
+  const toggleGroup = (id: string) => {
+    setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const oncallQuery = useQuery({
     queryKey: ['oncall', 'topbar'],
@@ -104,39 +161,72 @@ export function AppShell({ children }: { children?: ReactNode }) {
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         } ${collapsed ? 'md:w-16 w-60' : 'w-60'}`}
       >
-        <div className="flex h-14 items-center justify-between border-b border-slate-800/80 px-3">
-          <div className="flex items-center gap-2 overflow-hidden">
-            <ShieldCheck className="h-6 w-6 shrink-0 text-sky-400" />
-            {!collapsed && <span className="font-semibold tracking-tight text-sm">InfraOps Hub</span>}
+        <div
+          className={`flex h-14 items-center border-b border-slate-800/80 ${
+            collapsed ? 'justify-center gap-1 px-2' : 'justify-between px-3'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <ShieldCheck className={`${collapsed ? 'h-5 w-5' : 'h-6 w-6'} shrink-0 text-sky-400`} />
+            {!collapsed && <span className="font-semibold tracking-tight text-sm truncate">InfraOps Hub</span>}
           </div>
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+            className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
             aria-label="Toggle sidebar"
           >
             {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 p-2">
-          {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) =>
-                `flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
-                  isActive
-                    ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
-                    : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-100 border border-transparent'
-                }`
-              }
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              {!collapsed && <span>{label}</span>}
-            </NavLink>
-          ))}
+        <nav className="flex-1 overflow-y-auto space-y-2 p-2">
+          {NAV_GROUPS.map((group, idx) => {
+            const isGroupOpen = collapsed || Boolean(openGroups[group.id]);
+            return (
+              <div
+                key={group.id}
+                className={`space-y-1 ${collapsed && idx > 0 ? 'border-t border-slate-800/60 pt-2' : ''}`}
+              >
+                {!collapsed && (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.id)}
+                    className="flex w-full items-center justify-between px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200 rounded-md hover:bg-slate-800/40"
+                  >
+                    <span>{group.label}</span>
+                    {isGroupOpen ? (
+                      <ChevronDown className="h-3 w-3" />
+                    ) : (
+                      <ChevronRight className="h-3 w-3" />
+                    )}
+                  </button>
+                )}
+                {isGroupOpen &&
+                  group.items.map(({ to, label, icon: Icon }) => (
+                    <NavLink
+                      key={to}
+                      to={to}
+                      end={to === '/'}
+                      title={collapsed ? label : undefined}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={({ isActive }) =>
+                        `flex items-center rounded-lg py-1.5 text-xs font-medium transition-colors ${
+                          collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
+                        } ${
+                          isActive
+                            ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                            : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-100 border border-transparent'
+                        }`
+                      }
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      {!collapsed && <span className="truncate">{label}</span>}
+                    </NavLink>
+                  ))}
+              </div>
+            );
+          })}
         </nav>
 
         <div className="border-t border-slate-800/80 p-3">

@@ -41,13 +41,14 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
   const key = status.toLowerCase();
   const classes = TONE_MAP[key] ?? TONE_MAP.unknown;
   const dot = DOT_MAP[key];
+  const display = (label ?? status).replace(/_/g, ' ').toLowerCase();
 
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${classes}`}
     >
       {dot && <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />}
-      <span>{label ?? status.toUpperCase()}</span>
+      <span className="capitalize">{display}</span>
     </span>
   );
 }
