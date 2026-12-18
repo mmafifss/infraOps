@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -60,7 +61,7 @@ function applySmartLinksAndGlossary(
   enableGlossary: boolean,
 ): string {
   // Replace [[asset:x]], [[ip:x]], [[doc:x]], [[term:x]] with readable markdown links/badges
-  let out = md
+  const out = md
     .replace(/\[\[asset:([^\]]+)\]\]/g, (_m, host) => `[Asset: ${host}](/assets?q=${encodeURIComponent(host)})`)
     .replace(/\[\[ip:([^\]]+)\]\]/g, (_m, ip) => `[IP: ${ip}](/ipam?q=${encodeURIComponent(ip)})`)
     .replace(/\[\[doc:([^\]]+)\]\]/g, (_m, slug) => `[Doc: ${slug}](/docs?slug=${encodeURIComponent(slug)})`)
@@ -100,6 +101,7 @@ export function DocsPage() {
 
   const [spaceFilter, setSpaceFilter] = useState<string>('');
   const [searchQ, setSearchQ] = useState('');
+  const [searchParams] = useSearchParams();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<'read' | 'edit' | 'history'>('read');
   const [glossaryTooltips, setGlossaryTooltips] = useState(
@@ -139,6 +141,13 @@ export function DocsPage() {
       return apiFetch<{ data: DocRow[] }>(`/api/v1/documents?${p.toString()}`);
     },
   });
+
+  useEffect(() => {
+    const slugParam = searchParams.get('slug');
+    if (!slugParam || !docsQuery.data?.data) return;
+    const match = docsQuery.data.data.find((d) => d.slug === slugParam);
+    if (match) setSelectedId(match.id);
+  }, [searchParams, docsQuery.data]);
 
   const glossaryQuery = useQuery({
     queryKey: ['glossary', 'all-for-docs'],

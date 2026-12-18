@@ -30,6 +30,7 @@ interface IncidentDetail extends IncidentRow {
   resolutionNotes: string | null;
   events: Array<{ id: string; kind: string; body: string; at: string }>;
   relatedRunbooks: Array<{ id: string; title: string; category: string }>;
+  suspectedChanges?: Array<{ id: string; number: number; title: string; status: string; risk: string }>;
 }
 
 interface IncidentMetrics {
@@ -354,6 +355,19 @@ export function IncidentsPage() {
                 {detailQuery.data.data.relatedRunbooks.map((rb) => (
                   <div key={rb.id} className="text-slate-200">
                     • {rb.title} <span className="text-slate-400">({rb.category})</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {(detailQuery.data.data.suspectedChanges ?? []).length > 0 && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3 space-y-1.5">
+                <div className="font-semibold text-amber-300">
+                  Perubahan 24 Jam Sebelumnya (Korelasi)
+                </div>
+                {(detailQuery.data.data.suspectedChanges ?? []).map((ch) => (
+                  <div key={ch.id} className="text-slate-200 font-mono">
+                    • CHG-{String(ch.number).padStart(4, '0')}: {ch.title} ({ch.status} • {ch.risk})
                   </div>
                 ))}
               </div>

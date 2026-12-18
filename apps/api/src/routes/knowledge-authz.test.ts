@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { docSpaces, users } from '@infraops/db';
 import type { Database, DbPool } from '@infraops/db';
 import { buildApp } from '../app.js';
-import { hashPassword, seedInitialAdminAndSettings } from '../lib/auth.js';
+import { hashPassword } from '../lib/auth.js';
 import { createTestDb, truncateIdentityTables } from '../test/setup-db.js';
 
 async function loginAs(app: FastifyInstance, email: string, password: string) {

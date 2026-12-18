@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, BookOpen, Boxes, Network, Search } from 'lucide-react';
+import { Activity, BookMarked, BookOpen, Boxes, Network, Search } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 
 interface SearchResponse {
@@ -10,6 +10,8 @@ interface SearchResponse {
     ips: Array<{ id: string; ipAddress: string }>;
     monitors: Array<{ id: string; name: string; target: string; currentState: string }>;
     runbooks: Array<{ id: string; title: string; category: string }>;
+    documents?: Array<{ id: string; title: string; slug: string; docType: string }>;
+    glossary?: Array<{ id: string; term: string; expansion: string | null; definitionId: string }>;
   };
 }
 
@@ -119,6 +121,34 @@ export function QuickSearchModal({
                     <span>{rb.title}</span>
                   </span>
                   <span className="text-slate-400">{rb.category}</span>
+                </button>
+              ))}
+              {(searchQuery.data?.data.documents ?? []).map((doc) => (
+                <button
+                  key={doc.id}
+                  type="button"
+                  onClick={() => jump(`/docs?slug=${encodeURIComponent(doc.slug)}`)}
+                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 hover:bg-slate-900 text-left"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <BookOpen className="h-3.5 w-3.5 text-sky-400" />
+                    <span>{doc.title}</span>
+                  </span>
+                  <span className="font-mono text-slate-400">{doc.docType}</span>
+                </button>
+              ))}
+              {(searchQuery.data?.data.glossary ?? []).map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => jump('/glossary')}
+                  className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 hover:bg-slate-900 text-left"
+                >
+                  <span className="inline-flex items-center gap-2 shrink-0">
+                    <BookMarked className="h-3.5 w-3.5 text-amber-300" />
+                    <span className="font-mono font-semibold">{g.term}</span>
+                  </span>
+                  <span className="text-slate-400 truncate">{g.definitionId}</span>
                 </button>
               ))}
             </>

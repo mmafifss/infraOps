@@ -4,18 +4,18 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import PDFDocument from 'pdfkit';
 import { z } from 'zod';
-import { and, asc, desc, eq, ilike, isNull, or, sql, type Database } from '@infraops/db';
+import { and, asc, desc, eq, ilike, isNull, or, type Database } from '@infraops/db';
 import {
   assets,
   docSpaces,
   documentAssetLinks,
   documentAttachments,
   documentCategoryLinks,
+  documentFavorites,
   documents,
   documentTemplates,
   documentVersions,
   glossaryTerms,
-  ipAddresses,
 } from '@infraops/db';
 import { createStoreZip, scanMarkdownSecrets, sha256Hex, slugifyText } from '@infraops/shared';
 import { audit } from '../lib/audit.js';
@@ -622,6 +622,83 @@ export function registerKnowledgeRoutes(
   );
 
   app.get(
+    '/api/v1/attachments/:attId',
+    {
+      preHandler: [auth.authenticate],
+      schema: { tags: ['Knowledge Base'], summary: 'Unduh lampiran dokumen' },
+    },
+    async (request, reply) => {
+      const { attId } = request.params as { attId: string };
+      const [att] = await db
+        .select()
+        .from(documentAttachments)
+        .where(eq(documentAttachments.id, attId))
+        .limit(1);
+      if (!att) throw new AppError(404, 'NOT_FOUND', 'Lampiran tidak ditemukan');
+      const fullPath = path.join(UPLOADS_DIR, path.basename(att.storagePath));
+      const buf = await fs.readFile(fullPath).catch(() => null);
+      if (!buf) throw new AppError(404, 'NOT_FOUND', 'File lampiran tidak ditemukan di disk');
+      reply.header('Content-Type', att.mime);
+      reply.header('Content-Disposition', `attachment; filename="${sanitizeFilename(att.filename)}"`);
+      return reply.send(buf);
+    },
+  );
+
+  app.delete(
+    '/api/v1/documents/:id/attachments/:attId',
+    {
+      preHandler: [auth.requireRole('admin')],
+      schema: { tags: ['Knowledge Base'], summary: 'Hapus lampiran dokumen (admin)' },
+    },
+    async (request) => {
+      const { id, attId } = request.params as { id: string; attId: string };
+      const [att] = await db
+        .select()
+        .from(documentAttachments)
+        .where(and(eq(documentAttachments.id, attId), eq(documentAttachments.documentId, id)))
+        .limit(1);
+      if (!att) throw new AppError(404, 'NOT_FOUND', 'Lampiran tidak ditemukan');
+      await fs.unlink(path.join(UPLOADS_DIR, path.basename(att.storagePath))).catch(() => undefined);
+      await db.delete(documentAttachments).where(eq(documentAttachments.id, attId));
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'document_attachment.delete',
+        entityType: 'document',
+        entityId: id,
+        diff: { attId, filename: att.filename },
+        ip: request.ip,
+      });
+      return { ok: true };
+    },
+  );
+
+  app.post(
+    '/api/v1/documents/:id/favorite',
+    {
+      preHandler: [auth.authenticate],
+      schema: { tags: ['Knowledge Base'], summary: 'Toggle favorit dokumen', params: IdParamSchema },
+    },
+    async (request) => {
+      const { id } = IdParamSchema.parse(request.params);
+      const userId = request.auth?.user?.id;
+      if (!userId) throw new AppError(401, 'UNAUTHORIZED', 'Butuh sesi pengguna');
+      const [existing] = await db
+        .select()
+        .from(documentFavorites)
+        .where(and(eq(documentFavorites.userId, userId), eq(documentFavorites.documentId, id)))
+        .limit(1);
+      if (existing) {
+        await db
+          .delete(documentFavorites)
+          .where(and(eq(documentFavorites.userId, userId), eq(documentFavorites.documentId, id)));
+        return { favorited: false };
+      }
+      await db.insert(documentFavorites).values({ userId, documentId: id });
+      return { favorited: true };
+    },
+  );
+
+  app.get(
     '/api/v1/documents/:id/export',
     {
       preHandler: [auth.authenticate],
@@ -727,6 +804,84 @@ export function registerKnowledgeRoutes(
         ip: request.ip,
       });
       return reply.status(201).send({ data: created });
+    },
+  );
+
+  app.patch(
+    '/api/v1/glossary/:id',
+    {
+      preHandler: [auth.requireRole('admin', 'operator')],
+      schema: {
+        tags: ['Glossary'],
+        summary: 'Perbarui istilah kamus teknis',
+        params: IdParamSchema,
+        body: GlossaryBodySchema.partial(),
+      },
+    },
+    async (request) => {
+      const { id } = IdParamSchema.parse(request.params);
+      const body = GlossaryBodySchema.partial().parse(request.body);
+      const [updated] = await db
+        .update(glossaryTerms)
+        .set({ ...body, updatedAt: new Date() })
+        .where(eq(glossaryTerms.id, id))
+        .returning();
+      if (!updated) throw new AppError(404, 'NOT_FOUND', 'Istilah tidak ditemukan');
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'glossary.update',
+        entityType: 'glossary_term',
+        entityId: id,
+        diff: { term: updated.term },
+        ip: request.ip,
+      });
+      return { data: updated };
+    },
+  );
+
+  app.post(
+    '/api/v1/glossary/import',
+    {
+      preHandler: [auth.requireRole('admin')],
+      schema: {
+        tags: ['Glossary'],
+        summary: 'Import kamus JSON (mendukung ?dry_run=true)',
+        body: z.object({ items: z.array(GlossaryBodySchema).min(1) }),
+      },
+    },
+    async (request) => {
+      const dryRun = (request.query as { dry_run?: string }).dry_run === 'true';
+      const { items } = request.body as { items: Array<z.infer<typeof GlossaryBodySchema>> };
+      if (dryRun) {
+        return { data: { validCount: items.length, invalidCount: 0 } };
+      }
+      let imported = 0;
+      for (const item of items) {
+        await db
+          .insert(glossaryTerms)
+          .values({ ...item, createdBy: request.auth?.user?.id ?? null })
+          .onConflictDoUpdate({
+            target: glossaryTerms.term,
+            set: {
+              expansion: item.expansion ?? null,
+              definitionId: item.definitionId,
+              termEn: item.termEn ?? null,
+              category: item.category,
+              aliases: item.aliases,
+              example: item.example ?? null,
+              updatedAt: new Date(),
+            },
+          });
+        imported++;
+      }
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'glossary.import',
+        entityType: 'glossary_term',
+        diff: { imported },
+        ip: request.ip,
+      });
+      return { data: { imported } };
     },
   );
 

@@ -88,6 +88,15 @@ export function BackupsPage() {
     },
   });
 
+  const deleteJobMutation = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/v1/backup-jobs/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      pushToast('Backup job dihapus', 'info');
+      setSelected(null);
+      qc.invalidateQueries({ queryKey: ['backup-jobs'] });
+    },
+  });
+
   const restoreMutation = useMutation({
     mutationFn: () =>
       apiFetch(`/api/v1/backup-jobs/${selected!.id}/restore-tests`, {
@@ -289,6 +298,17 @@ export function BackupsPage() {
       >
         {selected && (
           <div className="space-y-5 text-xs">
+            {user?.role === 'admin' && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => deleteJobMutation.mutate(selected.id)}
+                  className="rounded border border-rose-500/40 px-2.5 py-1 text-[11px] text-rose-300 hover:bg-rose-500/20"
+                >
+                  Hapus Backup Job
+                </button>
+              </div>
+            )}
             {canEdit && (
               <form
                 onSubmit={handleRestore}
