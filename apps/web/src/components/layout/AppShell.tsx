@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
 import { StatusBadge } from '../ui';
+import { QuickSearchModal } from './QuickSearchModal';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
@@ -29,16 +30,24 @@ const NAV_ITEMS = [
   { to: '/dev/components', label: 'UI Kit', icon: Palette },
 ];
 
-export function AppShell({
-  onOpenSearch,
-  children,
-}: {
-  onOpenSearch?: () => void;
-  children?: ReactNode;
-}) {
+export function AppShell({ children }: { children?: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((v) => !v);
+      } else if (e.key === 'Escape') {
+        setSearchOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const handleLogout = async () => {
     await logout();
@@ -112,7 +121,7 @@ export function AppShell({
         <header className="flex h-14 items-center justify-between border-b border-slate-800/80 bg-slate-950/80 px-6 backdrop-blur-xs">
           <button
             type="button"
-            onClick={onOpenSearch}
+            onClick={() => setSearchOpen(true)}
             className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-xs text-slate-400 hover:border-slate-700 hover:text-slate-200 w-64 justify-between"
           >
             <span className="inline-flex items-center gap-2">
@@ -134,6 +143,7 @@ export function AppShell({
 
         <main className="flex-1 p-6">{children ?? <Outlet />}</main>
       </div>
+      <QuickSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>
   );
 }

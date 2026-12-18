@@ -21,7 +21,7 @@
 - [x] T-108: State machine monitor (`failure_threshold` / `recovery_threshold`)
 - [x] T-109: Migrasi alerts + alert engine (fingerprint, dedup, ack, resolve, reminder, suppress)
 - [x] T-110: Notification channels (Telegram, Discord, Email SMTP, Generic Webhook) + test send + retry
-- [ ] T-111: UI Monitors, Alerts, Maintenance Windows
-- [ ] T-112: Dashboard Overview (KPI, banner, SSE)
+- [x] T-111: UI Monitors, Alerts, Maintenance Windows
+- [x] T-112: Dashboard Overview (KPI, banner, SSE)
 - [x] T-113: Job rollup harian + prune partisi
-- [ ] T-114: Quick search `Ctrl+K`
+- [x] T-114: Quick search `Ctrl+K`

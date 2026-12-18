@@ -10,6 +10,10 @@ import { DevComponentsPage } from './pages/DevComponentsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { AssetsPage } from './pages/AssetsPage';
 import { IpamPage } from './pages/IpamPage';
+import { OverviewPage } from './pages/OverviewPage';
+import { MonitorsPage } from './pages/MonitorsPage';
+import { AlertsPage } from './pages/AlertsPage';
+import { MaintenancePage } from './pages/MaintenancePage';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -36,15 +40,6 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-function PlaceholderPage({ title }: { title: string }) {
-  return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
-      <h1 className="text-lg font-semibold">{title}</h1>
-      <p className="mt-1 text-xs text-slate-400">Halaman ini akan diimplementasikan di Fase 1.</p>
-    </div>
-  );
-}
-
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -62,12 +57,12 @@ export function App() {
                   </ProtectedRoute>
                 }
               >
-                <Route index element={<PlaceholderPage title="Overview" />} />
+                <Route index element={<OverviewPage />} />
                 <Route path="assets" element={<AssetsPage />} />
                 <Route path="ipam" element={<IpamPage />} />
-                <Route path="monitors" element={<PlaceholderPage title="Monitoring" />} />
-                <Route path="alerts" element={<PlaceholderPage title="Alert & Notifikasi" />} />
-                <Route path="maintenance" element={<PlaceholderPage title="Maintenance Windows" />} />
+                <Route path="monitors" element={<MonitorsPage />} />
+                <Route path="alerts" element={<AlertsPage />} />
+                <Route path="maintenance" element={<MaintenancePage />} />
                 <Route path="settings" element={<SettingsPage />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
