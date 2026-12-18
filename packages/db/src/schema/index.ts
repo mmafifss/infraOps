@@ -6,3 +6,4 @@ export * from './metrics.js';
 export * from './backups.js';
 export * from './incidents.js';
 export * from './security.js';
+export * from './governance.js';

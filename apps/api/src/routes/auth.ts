@@ -1,9 +1,15 @@
 import type { FastifyInstance } from 'fastify';
+import * as OTPAuth from 'otpauth';
 import { z } from 'zod';
 import { eq } from '@infraops/db';
 import type { Database } from '@infraops/db';
 import { sessions, users } from '@infraops/db';
-import { generateRandomToken, sha256Hex } from '@infraops/shared';
+import {
+  decryptSecret,
+  encryptSecret,
+  generateRandomToken,
+  sha256Hex,
+} from '@infraops/shared';
 import { verifyPassword } from '../lib/auth.js';
 import { audit } from '../lib/audit.js';
 import { AppError } from '../lib/errors.js';
@@ -12,17 +18,35 @@ import { SESSION_COOKIE_NAME, type createAuthMiddleware } from '../plugins/auth.
 const LoginBodySchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
+  totpCode: z.string().trim().optional(),
+  recoveryCode: z.string().trim().optional(),
+});
+
+const TotpVerifySchema = z.object({
+  code: z.string().trim().min(6).max(12),
 });
 
 const MAX_FAILED_LOGINS = 5;
 const LOCKOUT_MINUTES = 15;
 const SESSION_TTL_DAYS = 7;
 
+function verifyTotpToken(secretBase32: string, code: string): boolean {
+  const totp = new OTPAuth.TOTP({
+    issuer: 'InfraOps Hub',
+    algorithm: 'SHA1',
+    digits: 6,
+    period: 30,
+    secret: OTPAuth.Secret.fromBase32(secretBase32),
+  });
+  return totp.validate({ token: code, window: 1 }) !== null;
+}
+
 export function registerAuthRoutes(
   app: FastifyInstance,
   db: Database,
   authMiddleware: ReturnType<typeof createAuthMiddleware>,
   isProd: boolean,
+  secretKey: string,
 ) {
   app.post(
     '/api/v1/auth/login',
@@ -35,7 +59,7 @@ export function registerAuthRoutes(
       },
       schema: {
         tags: ['Auth'],
-        summary: 'Login dengan email dan password',
+        summary: 'Login dengan email, password, dan opsional 2FA TOTP / recovery code',
         body: LoginBodySchema,
       },
     },
@@ -93,6 +117,27 @@ export function registerAuthRoutes(
         throw new AppError(401, 'INVALID_CREDENTIALS', 'Email atau password salah');
       }
 
+      if (user.totpEnabled && user.totpSecretEnc) {
+        let totpOk = false;
+        if (body.totpCode) {
+          const base32 = decryptSecret(Buffer.from(user.totpSecretEnc, 'base64'), secretKey);
+          totpOk = verifyTotpToken(base32, body.totpCode);
+        } else if (body.recoveryCode) {
+          const recHash = sha256Hex(body.recoveryCode);
+          if (user.totpRecoveryHashes.includes(recHash)) {
+            totpOk = true;
+            const remaining = user.totpRecoveryHashes.filter((h) => h !== recHash);
+            await db
+              .update(users)
+              .set({ totpRecoveryHashes: remaining })
+              .where(eq(users.id, user.id));
+          }
+        }
+        if (!totpOk) {
+          throw new AppError(401, 'TOTP_REQUIRED', 'Kode 2FA TOTP tidak valid atau diperlukan');
+        }
+      }
+
       const rawSessionToken = generateRandomToken(32);
       const csrfToken = generateRandomToken(24);
       const expiresAt = new Date(now.getTime() + SESSION_TTL_DAYS * 86_400_000);
@@ -138,9 +183,102 @@ export function registerAuthRoutes(
           name: user.name,
           email: user.email,
           role: user.role,
+          totpEnabled: user.totpEnabled,
         },
         csrfToken,
       };
+    },
+  );
+
+  app.post(
+    '/api/v1/auth/2fa/setup',
+    {
+      preHandler: [authMiddleware.authenticate],
+      schema: {
+        tags: ['Auth'],
+        summary: 'Inisiasi setup 2FA TOTP & generate 8 recovery codes',
+      },
+    },
+    async (request) => {
+      const userId = request.auth?.user?.id;
+      const email = request.auth?.user?.email;
+      if (!userId || !email) {
+        throw new AppError(401, 'UNAUTHORIZED', 'Butuh sesi pengguna');
+      }
+
+      const secret = new OTPAuth.Secret({ size: 20 });
+      const totp = new OTPAuth.TOTP({
+        issuer: 'InfraOps Hub',
+        label: email,
+        algorithm: 'SHA1',
+        digits: 6,
+        period: 30,
+        secret,
+      });
+
+      const recoveryCodes = Array.from({ length: 8 }, () => generateRandomToken(6));
+      const recoveryHashes = recoveryCodes.map((c) => sha256Hex(c));
+      const encBase64 = encryptSecret(secret.base32, secretKey).toString('base64');
+
+      await db
+        .update(users)
+        .set({
+          totpSecretEnc: encBase64,
+          totpRecoveryHashes: recoveryHashes,
+          totpEnabled: false,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, userId));
+
+      return {
+        data: {
+          secret: secret.base32,
+          otpauthUrl: totp.toString(),
+          recoveryCodes,
+        },
+      };
+    },
+  );
+
+  app.post(
+    '/api/v1/auth/2fa/verify',
+    {
+      preHandler: [authMiddleware.authenticate],
+      schema: {
+        tags: ['Auth'],
+        summary: 'Verifikasi kode TOTP untuk mengaktifkan 2FA',
+        body: TotpVerifySchema,
+      },
+    },
+    async (request) => {
+      const userId = request.auth?.user?.id;
+      if (!userId) throw new AppError(401, 'UNAUTHORIZED', 'Butuh sesi pengguna');
+
+      const { code } = TotpVerifySchema.parse(request.body);
+      const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+      if (!user?.totpSecretEnc) {
+        throw new AppError(400, 'VALIDATION_ERROR', '2FA belum diinisiasi');
+      }
+
+      const base32 = decryptSecret(Buffer.from(user.totpSecretEnc, 'base64'), secretKey);
+      if (!verifyTotpToken(base32, code)) {
+        throw new AppError(400, 'INVALID_TOTP', 'Kode TOTP tidak valid');
+      }
+
+      await db
+        .update(users)
+        .set({ totpEnabled: true, updatedAt: new Date() })
+        .where(eq(users.id, userId));
+
+      await audit(db, {
+        actorUserId: userId,
+        action: 'auth.2fa_enabled',
+        entityType: 'user',
+        entityId: userId,
+        ip: request.ip,
+      });
+
+      return { ok: true };
     },
   );
 

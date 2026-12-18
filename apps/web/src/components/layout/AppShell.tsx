@@ -9,9 +9,11 @@ import {
   ChevronLeft,
   ChevronRight,
   DatabaseBackup,
+  FileBarChart2,
   Flame,
   LayoutDashboard,
   LogOut,
+  Menu,
   Network,
   Palette,
   ScrollText,
@@ -35,6 +37,7 @@ const NAV_ITEMS = [
   { to: '/runbooks', label: 'Runbook', icon: BookOpen },
   { to: '/firewall', label: 'Firewall', icon: Shield },
   { to: '/logs', label: 'Logs & Keamanan', icon: ScrollText },
+  { to: '/reports', label: 'Laporan & Lisensi', icon: FileBarChart2 },
   { to: '/maintenance', label: 'Maintenance', icon: CalendarClock },
   { to: '/settings', label: 'Pengaturan', icon: Settings },
   { to: '/dev/components', label: 'UI Kit', icon: Palette },
@@ -42,6 +45,7 @@ const NAV_ITEMS = [
 
 export function AppShell({ children }: { children?: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -66,10 +70,16 @@ export function AppShell({ children }: { children?: ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-slate-950 text-slate-100">
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/60 md:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
       <aside
-        className={`flex flex-col border-r border-slate-800/80 bg-slate-900/50 transition-all duration-200 ${
-          collapsed ? 'w-16' : 'w-60'
-        }`}
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-slate-800/80 bg-slate-900/95 md:static md:bg-slate-900/50 transition-all duration-200 ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+        } ${collapsed ? 'md:w-16 w-60' : 'w-60'}`}
       >
         <div className="flex h-14 items-center justify-between border-b border-slate-800/80 px-3">
           <div className="flex items-center gap-2 overflow-hidden">
@@ -128,20 +138,30 @@ export function AppShell({ children }: { children?: ReactNode }) {
       </aside>
 
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="flex h-14 items-center justify-between border-b border-slate-800/80 bg-slate-950/80 px-6 backdrop-blur-xs">
-          <button
-            type="button"
-            onClick={() => setSearchOpen(true)}
-            className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-xs text-slate-400 hover:border-slate-700 hover:text-slate-200 w-64 justify-between"
-          >
+        <header className="flex h-14 items-center justify-between gap-2 border-b border-slate-800/80 bg-slate-950/80 px-4 md:px-6 backdrop-blur-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="rounded-lg border border-slate-800 p-1.5 text-slate-300 md:hidden"
+              aria-label="Buka menu"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-xs text-slate-400 hover:border-slate-700 hover:text-slate-200 w-44 sm:w-64 justify-between"
+            >
             <span className="inline-flex items-center gap-2">
               <Search className="h-3.5 w-3.5" />
               <span>Cari aset, IP, monitor...</span>
             </span>
-            <kbd className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400">
+            <kbd className="hidden sm:inline rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400">
               Ctrl+K
             </kbd>
           </button>
+          </div>
 
           <div className="flex items-center gap-3 text-xs text-slate-400">
             <span className="inline-flex items-center gap-1.5">
@@ -151,7 +171,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-6">{children ?? <Outlet />}</main>
+        <main className="flex-1 p-4 md:p-6">{children ?? <Outlet />}</main>
       </div>
       <QuickSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>

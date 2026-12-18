@@ -18,6 +18,7 @@ import { FirewallPage } from './pages/FirewallPage';
 import { IncidentsPage } from './pages/IncidentsPage';
 import { LogsPage } from './pages/LogsPage';
 import { MaintenancePage } from './pages/MaintenancePage';
+import { ReportsPage } from './pages/ReportsPage';
 import { RunbooksPage } from './pages/RunbooksPage';
 import './index.css';
 
@@ -72,6 +73,7 @@ export function App() {
                 <Route path="runbooks" element={<RunbooksPage />} />
                 <Route path="firewall" element={<FirewallPage />} />
                 <Route path="logs" element={<LogsPage />} />
+                <Route path="reports" element={<ReportsPage />} />
                 <Route path="maintenance" element={<MaintenancePage />} />
                 <Route path="settings" element={<SettingsPage />} />
               </Route>

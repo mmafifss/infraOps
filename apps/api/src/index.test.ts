@@ -14,7 +14,8 @@ describe('Health & OpenAPI endpoints', () => {
 
       const ready = await app.inject({ method: 'GET', url: '/readyz' });
       expect(ready.statusCode).toBe(200);
-      expect(ready.json()).toEqual({ status: 'ready', db: 'ok' });
+      expect(ready.json().status).toBe('ready');
+      expect(ready.json().db).toBe('ok');
 
       const docs = await app.inject({ method: 'GET', url: '/api/docs/json' });
       expect(docs.statusCode).toBe(200);

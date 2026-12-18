@@ -26,4 +26,16 @@ describe('dispatchNotification', () => {
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('sends WhatsApp Fonnte payload (T-405)', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response('{"status":true}', { status: 200 }));
+    await dispatchNotification(
+      { type: 'whatsapp_fonnte', token: 'fonnte-tok', target: '628123456789' },
+      { kind: 'firing', severity: 'critical', title: 'Alert WA', body: 'Server down' },
+      { fetchFn: fetchMock, retries: 1, baseDelayMs: 1 },
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

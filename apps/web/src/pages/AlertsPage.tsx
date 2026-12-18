@@ -34,7 +34,9 @@ export function AlertsPage() {
 
   const [stateFilter, setStateFilter] = useState('');
   const [chName, setChName] = useState('');
-  const [chType, setChType] = useState<'telegram' | 'discord' | 'webhook'>('telegram');
+  const [chType, setChType] = useState<'telegram' | 'discord' | 'webhook' | 'whatsapp_fonnte'>(
+    'telegram',
+  );
   const [chTargetA, setChTargetA] = useState('');
   const [chTargetB, setChTargetB] = useState('');
 
@@ -89,9 +91,11 @@ export function AlertsPage() {
       const config =
         chType === 'telegram'
           ? { type: 'telegram', botToken: chTargetA, chatId: chTargetB }
-          : chType === 'discord'
-            ? { type: 'discord', webhookUrl: chTargetA }
-            : { type: 'webhook', url: chTargetA };
+          : chType === 'whatsapp_fonnte'
+            ? { type: 'whatsapp_fonnte', token: chTargetA, target: chTargetB }
+            : chType === 'discord'
+              ? { type: 'discord', webhookUrl: chTargetA }
+              : { type: 'webhook', url: chTargetA };
       return apiFetch('/api/v1/notification-channels', {
         method: 'POST',
         body: JSON.stringify({ name: chName, minSeverity: 'warning', config }),
@@ -214,25 +218,34 @@ export function AlertsPage() {
             <select
               value={chType}
               onChange={(e) =>
-                setChType(e.target.value as 'telegram' | 'discord' | 'webhook')
+                setChType(
+                  e.target.value as 'telegram' | 'discord' | 'webhook' | 'whatsapp_fonnte',
+                )
               }
               className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5"
             >
               <option value="telegram">Telegram</option>
               <option value="discord">Discord</option>
               <option value="webhook">Generic Webhook</option>
+              <option value="whatsapp_fonnte">WhatsApp (Fonnte)</option>
             </select>
             <input
               required
-              placeholder={chType === 'telegram' ? 'Bot Token' : 'Webhook URL'}
+              placeholder={
+                chType === 'telegram'
+                  ? 'Bot Token'
+                  : chType === 'whatsapp_fonnte'
+                    ? 'Fonnte Token'
+                    : 'Webhook URL'
+              }
               value={chTargetA}
               onChange={(e) => setChTargetA(e.target.value)}
               className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 font-mono"
             />
-            {chType === 'telegram' ? (
+            {chType === 'telegram' || chType === 'whatsapp_fonnte' ? (
               <input
                 required
-                placeholder="Chat ID"
+                placeholder={chType === 'telegram' ? 'Chat ID' : 'No. WA (628...)'}
                 value={chTargetB}
                 onChange={(e) => setChTargetB(e.target.value)}
                 className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 font-mono"

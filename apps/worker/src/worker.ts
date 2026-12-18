@@ -7,7 +7,9 @@ import { runBackupWatch } from './jobs/backup-watch.js';
 import { runFirewallReviewJob } from './jobs/firewall-review.js';
 import { evaluateLogRules } from './jobs/log-rules-watch.js';
 import { evaluateMetricsAndSilentAgents } from './jobs/metrics-watch.js';
+import { runExpiryAndMaintenanceReminders } from './jobs/reminders-watch.js';
 import { runRollupAndPrune } from './jobs/rollup-prune.js';
+import { runDatabaseBackup, runSelfMonitoringTick } from './jobs/self-monitor.js';
 import { runProbe } from './probes/run-probe.js';
 
 interface ClaimedMonitor {
@@ -215,10 +217,12 @@ export async function startWorkerLoop(db: Database, env: AppEnv) {
   const watchTimer = setInterval(async () => {
     if (stopped) return;
     try {
+      await runSelfMonitoringTick(db);
       await evaluateMetricsAndSilentAgents(db, env.APP_SECRET_KEY);
       await runBackupWatch(db, env.APP_SECRET_KEY);
       await evaluateLogRules(db, env.APP_SECRET_KEY);
       await runFirewallReviewJob(db, env.APP_SECRET_KEY);
+      await runExpiryAndMaintenanceReminders(db, env.APP_SECRET_KEY);
     } catch (err) {
       console.error('Worker watch tick error:', err);
     }
@@ -230,6 +234,7 @@ export async function startWorkerLoop(db: Database, env: AppEnv) {
       await processAlertReminders(db, env.APP_SECRET_KEY);
       const { retentionDays } = await getWorkerSettings(db);
       await runRollupAndPrune(db, retentionDays);
+      await runDatabaseBackup(env.DATABASE_URL);
     } catch (err) {
       console.error('Worker maintenance tick error:', err);
     }

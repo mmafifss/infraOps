@@ -51,3 +51,15 @@
 - [x] T-308: UI Logs & Security (grafik 5xx, top IP brute force, viewer monospace)
 - [x] T-309: Korelasi D5 log/alert port -> firewall rule
 - [x] T-310: Panduan integrasi log (`docs/LOG_INGEST.md`)
+
+## Fase 4 — Polish & Production-Ready
+- [x] T-401: Laporan eksekutif PDF/CSV
+- [x] T-402: Cetak label QR (PDF A4 grid)
+- [x] T-403: Lisensi software & jadwal maintenance + pengingat H-30/H-7
+- [x] T-404: 2FA TOTP + kode pemulihan
+- [x] T-405: Channel WhatsApp (Fonnte)
+- [x] T-406: Self-monitoring (`/readyz`, heartbeat eksternal, `pg_dump` + rotasi)
+- [x] T-407: Hardening (CSP/Helmet, CORS ketat, rate-limit global, CI, `SECURITY.md`)
+- [x] T-408: Mobile responsiveness pass (drawer menu + viewport 390px)
+- [x] T-409: Playwright e2e smoke (`e2e/smoke.spec.ts`)
+- [x] T-410: Dokumentasi (`README.md`, `OPERATIONS.md`, `Caddyfile`, `nginx.conf`, `pnpm seed:demo`)

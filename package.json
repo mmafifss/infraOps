@@ -16,10 +16,12 @@
     "format": "prettier --write .",
     "test": "pnpm -r --workspace-concurrency=1 test",
     "db:generate": "pnpm --filter @infraops/db db:generate",
-    "db:migrate": "pnpm --filter @infraops/db db:migrate"
+    "db:migrate": "pnpm --filter @infraops/db db:migrate",
+    "seed:demo": "pnpm --filter @infraops/api seed:demo"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.10.5",
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^10.0.1",
