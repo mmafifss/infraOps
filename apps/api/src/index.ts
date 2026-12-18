@@ -1,5 +1,7 @@
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import Fastify from 'fastify';
-import { APP_NAME } from '@infraops/shared';
+import { APP_NAME, parseEnv } from '@infraops/shared';
 
 export function buildApp() {
   const app = Fastify({ logger: false });
@@ -11,10 +13,13 @@ export function buildApp() {
   return app;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+const isMain =
+  process.argv[1] !== undefined && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isMain) {
+  const env = parseEnv();
   const app = buildApp();
-  const port = Number(process.env.PORT ?? 3000);
-  app.listen({ port, host: '0.0.0.0' }).catch((err) => {
+  app.listen({ port: env.PORT, host: '0.0.0.0' }).catch((err) => {
     console.error(err);
     process.exit(1);
   });

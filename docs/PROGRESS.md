@@ -2,7 +2,7 @@
 
 ## Fase 0 — Foundation
 - [x] T-001: Init monorepo pnpm, TS strict, ESLint/Prettier, Vitest, scripts
-- [ ] T-002: Docker Compose, Dockerfile, `.env.example`, env validation
+- [x] T-002: Docker Compose, Dockerfile, `.env.example`, env validation
 - [ ] T-003: Drizzle schema + migrasi (`users`, `sessions`, `api_tokens`, `audit_log`, `settings`)
 - [ ] T-004: Auth (cookie + CSRF, Argon2id, rate-limit & lockout, seed admin)
 - [ ] T-005: RBAC middleware (`requireRole`) + helper `audit()`
