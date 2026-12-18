@@ -22,8 +22,10 @@ import { AppError, sendError } from './lib/errors.js';
 import { createSseBroker, registerSseRoutes, type SseBroker } from './lib/sse.js';
 import { createAuthMiddleware } from './plugins/auth.js';
 import { registerApiTokenRoutes } from './routes/api-tokens.js';
+import { registerAssetRoutes } from './routes/assets.js';
 import { registerAuditLogRoutes } from './routes/audit-logs.js';
 import { registerAuthRoutes } from './routes/auth.js';
+import { registerIpamRoutes } from './routes/ipam.js';
 import { registerSettingsRoutes } from './routes/settings.js';
 import { registerUserRoutes } from './routes/users.js';
 
@@ -133,6 +135,8 @@ export async function buildApp({ db, env, sseBroker }: BuildAppOptions) {
   registerSettingsRoutes(app, db, auth);
   registerApiTokenRoutes(app, db, auth);
   registerAuditLogRoutes(app, db, auth);
+  registerAssetRoutes(app, db, auth, env.APP_BASE_URL);
+  registerIpamRoutes(app, db, auth);
   registerSseRoutes(app, auth, broker);
 
   // Serve built SPA in production if apps/web/dist exists

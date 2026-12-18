@@ -8,6 +8,13 @@
       "when": 1797603298130,
       "tag": "0000_lean_fixer",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797603598173,
+      "tag": "0001_magenta_exiles",
+      "breakpoints": true
     }
   ]
 }

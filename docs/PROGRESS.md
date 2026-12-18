@@ -11,10 +11,10 @@
 - [x] T-008: OpenAPI `/api/docs`, format error & pagination seragam, SSE dasar
 
 ## Fase 1 — MVP Core
-- [ ] T-101: Assets CRUD + `asset_tag` auto + QR endpoint
-- [ ] T-102: Subnets + IP addresses CRUD, validasi IP ∈ CIDR, utilisasi
-- [ ] T-103: UI Assets & IPAM
-- [ ] T-104: Import CSV aset & IP (dry-run + template)
+- [x] T-101: Assets CRUD + `asset_tag` auto + QR endpoint
+- [x] T-102: Subnets + IP addresses CRUD, validasi IP ∈ CIDR, utilisasi
+- [x] T-103: UI Assets & IPAM
+- [x] T-104: Import CSV aset & IP (dry-run + template)
 - [ ] T-105: Migrasi monitoring + partisi 7 hari ke depan
 - [ ] T-106: Worker scheduler (`SKIP LOCKED`) + probe `http/tcp/ping` + SSRF protection
 - [ ] T-107: Probe `ssl`

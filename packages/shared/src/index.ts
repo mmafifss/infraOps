@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export * from './env.js';
 export * from './crypto.js';
+export * from './cidr.js';
 
 export const APP_NAME = 'InfraOps Hub';
 

@@ -8,6 +8,8 @@ import { AppShell } from './components/layout/AppShell';
 import { LoginPage } from './pages/LoginPage';
 import { DevComponentsPage } from './pages/DevComponentsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { AssetsPage } from './pages/AssetsPage';
+import { IpamPage } from './pages/IpamPage';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -61,8 +63,8 @@ export function App() {
                 }
               >
                 <Route index element={<PlaceholderPage title="Overview" />} />
-                <Route path="assets" element={<PlaceholderPage title="Aset & Inventaris" />} />
-                <Route path="ipam" element={<PlaceholderPage title="IPAM & Subnet" />} />
+                <Route path="assets" element={<AssetsPage />} />
+                <Route path="ipam" element={<IpamPage />} />
                 <Route path="monitors" element={<PlaceholderPage title="Monitoring" />} />
                 <Route path="alerts" element={<PlaceholderPage title="Alert & Notifikasi" />} />
                 <Route path="maintenance" element={<PlaceholderPage title="Maintenance Windows" />} />
