@@ -1,15 +1,34 @@
-import { eq, sql, type Database, ensureDailyPartitions } from '@infraops/db';
-import { monitorChecks, monitors, settings } from '@infraops/db';
+import { and, createPgClient, eq, isNotNull, isNull, lt, sql, type Database, ensureDailyPartitions } from '@infraops/db';
+import {
+  assets,
+  discoveryScans,
+  eolProducts,
+  integrations,
+  monitorChecks,
+  monitors,
+  networkDevices,
+  sessions,
+  settings,
+} from '@infraops/db';
 import type { AppEnv } from '@infraops/shared';
 import { processAlertEvent, processAlertReminders } from './engine/alert-engine.js';
 import { computeNextMonitorState } from './engine/monitor-state.js';
 import { runBackupWatch } from './jobs/backup-watch.js';
-import { evaluateLifecycleFindings, runCapacityForecastJob } from './jobs/capacity-eol-watch.js';
+import {
+  evaluateLifecycleFindings,
+  runCapacityForecastJob,
+  syncEolProduct,
+} from './jobs/capacity-eol-watch.js';
 import { runActionItemReminders, runCronWatch } from './jobs/cron-watch.js';
 import { runEscalationWatch } from './jobs/escalation-watch.js';
 import { runFirewallReviewJob } from './jobs/firewall-review.js';
+import { runIntegrationSync } from './jobs/integration-sync.js';
 import { evaluateLogRules } from './jobs/log-rules-watch.js';
 import { evaluateMetricsAndSilentAgents } from './jobs/metrics-watch.js';
+import {
+  collectNetworkDeviceBackup,
+  runNmapDiscoveryScan,
+} from './jobs/network-discovery-watch.js';
 import { runExpiryAndMaintenanceReminders } from './jobs/reminders-watch.js';
 import { runRollupAndPrune } from './jobs/rollup-prune.js';
 import { runDatabaseBackup, runSelfMonitoringTick } from './jobs/self-monitor.js';
@@ -132,6 +151,21 @@ export async function executeMonitorTick(db: Database, env: AppEnv): Promise<num
         })
         .where(eq(monitors.id, m.id));
 
+      await db
+        .execute(
+          sql`SELECT pg_notify('infraops_events', ${JSON.stringify({
+            event: 'monitor.state',
+            data: {
+              monitorId: m.id,
+              state: transition.nextState,
+              stateChanged: transition.stateChanged,
+              latencyMs: probeRes.latencyMs,
+              checkedAt: now.toISOString(),
+            },
+          })})`,
+        )
+        .catch(() => undefined);
+
       if (transition.nextState === 'down') {
         await processAlertEvent(
           db,
@@ -208,6 +242,39 @@ export async function startWorkerLoop(db: Database, env: AppEnv) {
   await ensureDailyPartitions(db, 'log_events', 7);
   let stopped = false;
 
+  // Listen for manual job triggers from API
+  const jobListener = createPgClient(env.DATABASE_URL);
+  await jobListener
+    .connect()
+    .then(() => jobListener.query('LISTEN infraops_jobs'))
+    .catch(() => undefined);
+  jobListener.on('notification', (msg) => {
+    if (msg.channel !== 'infraops_jobs' || !msg.payload) return;
+    try {
+      const payload = JSON.parse(msg.payload) as {
+        job?: string;
+        assetId?: string;
+        scanId?: string;
+        integrationId?: string;
+      };
+      if (payload.job === 'network_backup' && payload.assetId) {
+        void collectNetworkDeviceBackup(db, env.APP_SECRET_KEY, payload.assetId).catch((err) =>
+          console.error('Manual network backup error:', err),
+        );
+      } else if (payload.job === 'discovery_scan' && payload.scanId) {
+        void runNmapDiscoveryScan(db, env.APP_SECRET_KEY, payload.scanId).catch((err) =>
+          console.error('Manual discovery scan error:', err),
+        );
+      } else if (payload.job === 'integration_sync' && payload.integrationId) {
+        void runIntegrationSync(db, env.APP_SECRET_KEY, payload.integrationId).catch((err) =>
+          console.error('Manual integration sync error:', err),
+        );
+      }
+    } catch {
+      // ignore malformed job payload
+    }
+  });
+
   const probeTimer = setInterval(async () => {
     if (stopped) return;
     try {
@@ -234,15 +301,92 @@ export async function startWorkerLoop(db: Database, env: AppEnv) {
     }
   }, 60_000);
 
+  let lastDailyMaintenanceDate = '';
+  let lastEolSyncAt = 0;
+
   const maintenanceTimer = setInterval(async () => {
     if (stopped) return;
     try {
-      await processAlertReminders(db, env.APP_SECRET_KEY);
-      const { retentionDays } = await getWorkerSettings(db);
-      await runRollupAndPrune(db, retentionDays);
-      await runCapacityForecastJob(db, env.APP_SECRET_KEY);
-      await evaluateLifecycleFindings(db, env.APP_SECRET_KEY);
-      await runDatabaseBackup(env.DATABASE_URL);
+      const now = new Date();
+      await processAlertReminders(db, env.APP_SECRET_KEY, now);
+      await runCapacityForecastJob(db, env.APP_SECRET_KEY, now);
+      await evaluateLifecycleFindings(db, env.APP_SECRET_KEY, now);
+
+      // Hourly integration sync for integrations due >= 55m
+      const activeIntegrations = await db.select().from(integrations);
+      for (const intRow of activeIntegrations) {
+        const due =
+          !intRow.lastSyncedAt || now.getTime() - intRow.lastSyncedAt.getTime() >= 55 * 60_000;
+        if (due) {
+          await runIntegrationSync(db, env.APP_SECRET_KEY, intRow.id).catch((err) =>
+            console.error(`Integration sync failed (${intRow.id}):`, err),
+          );
+        }
+      }
+
+      // Daily network device SSH backup & scheduled nmap discovery (>= 23h since last run)
+      const activeDevices = await db.select().from(networkDevices);
+      for (const dev of activeDevices) {
+        const due = !dev.lastBackupAt || now.getTime() - dev.lastBackupAt.getTime() >= 23 * 3600_000;
+        if (due) {
+          await collectNetworkDeviceBackup(db, env.APP_SECRET_KEY, dev.assetId).catch((err) =>
+            console.error(`Network backup failed (${dev.assetId}):`, err),
+          );
+        }
+      }
+
+      const activeScans = await db
+        .select()
+        .from(discoveryScans)
+        .where(eq(discoveryScans.isActive, true));
+      for (const scan of activeScans) {
+        if (!scan.scheduleCron) continue;
+        const due = !scan.lastRunAt || now.getTime() - scan.lastRunAt.getTime() >= 23 * 3600_000;
+        if (due) {
+          await runNmapDiscoveryScan(db, env.APP_SECRET_KEY, scan.id).catch((err) =>
+            console.error(`Discovery scan failed (${scan.id}):`, err),
+          );
+        }
+      }
+
+      // Weekly EOL product sync (every 7 days)
+      if (now.getTime() - lastEolSyncAt >= 7 * 86_400_000) {
+        lastEolSyncAt = now.getTime();
+        const slugRows = await db
+          .selectDistinct({ slug: assets.osProductSlug })
+          .from(assets)
+          .where(and(isNull(assets.deletedAt), isNotNull(assets.osProductSlug)));
+        const existingEol = await db.select().from(eolProducts);
+        const eolMap = new Map(existingEol.map((e) => [e.slug, e.syncedAt]));
+        for (const r of slugRows) {
+          if (!r.slug) continue;
+          const syncedAt = eolMap.get(r.slug);
+          if (!syncedAt || now.getTime() - syncedAt.getTime() >= 7 * 86_400_000) {
+            await syncEolProduct(db, r.slug).catch(() => undefined);
+          }
+        }
+      }
+
+      // Daily 03:00 WIB (Asia/Jakarta) maintenance: rollup/prune, pg_dump, expired sessions
+      const wibParts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        hour12: false,
+      }).formatToParts(now);
+      const getPart = (t: string) => wibParts.find((p) => p.type === t)?.value ?? '';
+      const todayWib = `${getPart('year')}-${getPart('month')}-${getPart('day')}`;
+      const hourWib = Number(getPart('hour'));
+
+      if (hourWib === 3 && lastDailyMaintenanceDate !== todayWib) {
+        lastDailyMaintenanceDate = todayWib;
+        const { retentionDays } = await getWorkerSettings(db);
+        await runRollupAndPrune(db, retentionDays, now);
+        await runDatabaseBackup(env.DATABASE_URL);
+        await db.delete(sessions).where(lt(sessions.expiresAt, now));
+      }
     } catch (err) {
       console.error('Worker maintenance tick error:', err);
     }
@@ -254,6 +398,7 @@ export async function startWorkerLoop(db: Database, env: AppEnv) {
       clearInterval(probeTimer);
       clearInterval(watchTimer);
       clearInterval(maintenanceTimer);
+      void jobListener.end().catch(() => undefined);
     },
   };
 }

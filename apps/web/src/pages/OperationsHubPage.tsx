@@ -86,6 +86,45 @@ export function OperationsHubPage() {
     enabled: tab === 'actions',
   });
 
+  const transitionChangeMutation = useMutation({
+    mutationFn: (vars: { id: string; status: string }) =>
+      apiFetch(`/api/v1/changes/${vars.id}/transition`, {
+        method: 'POST',
+        body: JSON.stringify({ status: vars.status }),
+      }),
+    onSuccess: () => {
+      pushToast('Status change diperbarui', 'success');
+      qc.invalidateQueries({ queryKey: ['changes'] });
+    },
+    onError: (err) => {
+      pushToast(err instanceof ApiRequestError ? err.message : 'Gagal mengubah status change', 'error');
+    },
+  });
+
+  const updateActionMutation = useMutation({
+    mutationFn: (vars: { id: string; status: string }) =>
+      apiFetch(`/api/v1/action-items/${vars.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: vars.status }),
+      }),
+    onSuccess: () => {
+      pushToast('Status action item diperbarui', 'success');
+      qc.invalidateQueries({ queryKey: ['action-items'] });
+    },
+  });
+
+  const syncEolMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<{ data?: { synced?: number } }>('/api/v1/lifecycle/sync-eol', {
+        method: 'POST',
+        body: '{}',
+      }),
+    onSuccess: (res) => {
+      pushToast(`Sinkronisasi EOL selesai (${res?.data?.synced ?? 0} produk)`, 'success');
+      qc.invalidateQueries({ queryKey: ['lifecycle', 'findings'] });
+    },
+  });
+
   const acceptRiskMutation = useMutation({
     mutationFn: (id: string) =>
       apiFetch(`/api/v1/lifecycle/findings/${id}/accept-risk`, {
@@ -198,7 +237,19 @@ export function OperationsHubPage() {
           </section>
 
           <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
-            <h2 className="font-semibold text-sm">Temuan OS EOL & Lifecycle</h2>
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold text-sm">Temuan OS EOL & Lifecycle</h2>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => syncEolMutation.mutate()}
+                  disabled={syncEolMutation.isPending}
+                  className="rounded border border-slate-700 px-2.5 py-1 text-[11px] text-sky-300 hover:bg-slate-800"
+                >
+                  {syncEolMutation.isPending ? 'Syncing...' : 'Sync EOL'}
+                </button>
+              )}
+            </div>
             {(eolQuery.data?.data ?? []).length === 0 ? (
               <p className="text-slate-400">Tidak ada temuan OS EOL.</p>
             ) : (
@@ -289,7 +340,7 @@ export function OperationsHubPage() {
           )}
           <div className="divide-y divide-slate-800 rounded-xl border border-slate-800 bg-slate-900/60">
             {(changesQuery.data?.data ?? []).map((c) => (
-              <div key={c.id} className="flex items-center justify-between px-4 py-2.5">
+              <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
                 <div>
                   <span className="font-mono text-sky-300 mr-2">
                     CHG-{String(c.number).padStart(4, '0')}
@@ -299,7 +350,45 @@ export function OperationsHubPage() {
                     ({c.type} / {c.risk})
                   </span>
                 </div>
-                <StatusBadge status="info" label={c.status.toUpperCase()} />
+                <div className="flex items-center gap-1.5">
+                  {canEdit && c.status === 'draft' && (
+                    <button
+                      type="button"
+                      onClick={() => transitionChangeMutation.mutate({ id: c.id, status: 'approved' })}
+                      className="rounded border border-emerald-500/40 px-2 py-0.5 text-[11px] text-emerald-300 hover:bg-emerald-500/20"
+                    >
+                      Approve
+                    </button>
+                  )}
+                  {canEdit && (c.status === 'approved' || (c.status === 'draft' && c.type === 'emergency')) && (
+                    <button
+                      type="button"
+                      onClick={() => transitionChangeMutation.mutate({ id: c.id, status: 'in_progress' })}
+                      className="rounded border border-sky-500/40 px-2 py-0.5 text-[11px] text-sky-300 hover:bg-sky-500/20"
+                    >
+                      Mulai
+                    </button>
+                  )}
+                  {canEdit && c.status === 'in_progress' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => transitionChangeMutation.mutate({ id: c.id, status: 'completed' })}
+                        className="rounded border border-emerald-500/40 px-2 py-0.5 text-[11px] text-emerald-300 hover:bg-emerald-500/20"
+                      >
+                        Selesai
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => transitionChangeMutation.mutate({ id: c.id, status: 'rolled_back' })}
+                        className="rounded border border-rose-500/40 px-2 py-0.5 text-[11px] text-rose-300 hover:bg-rose-500/20"
+                      >
+                        Rollback
+                      </button>
+                    </>
+                  )}
+                  <StatusBadge status="info" label={c.status.toUpperCase()} />
+                </div>
               </div>
             ))}
           </div>
@@ -358,6 +447,15 @@ export function OperationsHubPage() {
                 <span className="font-medium">{a.title}</span>
                 <div className="flex items-center gap-2 font-mono">
                   <span className="text-slate-400">{a.dueDate.slice(0, 10)}</span>
+                  {canEdit && a.status !== 'done' && (
+                    <button
+                      type="button"
+                      onClick={() => updateActionMutation.mutate({ id: a.id, status: 'done' })}
+                      className="rounded border border-emerald-500/40 px-2 py-0.5 text-[11px] text-emerald-300 hover:bg-emerald-500/20"
+                    >
+                      Selesai
+                    </button>
+                  )}
                   <StatusBadge status={a.status === 'done' ? 'resolved' : 'warning'} label={a.status} />
                 </div>
               </div>

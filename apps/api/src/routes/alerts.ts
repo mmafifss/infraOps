@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, count, desc, eq, type Database } from '@infraops/db';
-import { alerts, maintenanceWindows, notificationChannels } from '@infraops/db';
+import { alerts, alertRoutes, maintenanceWindows, notificationChannels } from '@infraops/db';
 import {
   ChannelConfigSchema,
   decryptSecret,
@@ -11,12 +11,32 @@ import {
 } from '@infraops/shared';
 import { audit } from '../lib/audit.js';
 import { AppError } from '../lib/errors.js';
+import type { SseBroker } from '../lib/sse.js';
 import type { createAuthMiddleware } from '../plugins/auth.js';
 
 const AlertListQuerySchema = PaginationQuerySchema.extend({
   state: z.enum(['firing', 'acknowledged', 'resolved', 'suppressed']).optional(),
   severity: z.enum(['critical', 'warning', 'info']).optional(),
-  source: z.enum(['monitor', 'ssl', 'metric', 'backup', 'log_rule', 'firewall_review']).optional(),
+  source: z
+    .enum([
+      'monitor',
+      'ssl',
+      'metric',
+      'backup',
+      'log_rule',
+      'firewall_review',
+      'capacity_forecast',
+      'eol',
+      'cron',
+      'action_item',
+      'oncall_gap',
+      'config_changed',
+      'discovery',
+      'warranty',
+      'license',
+      'maintenance_task',
+    ])
+    .optional(),
 });
 
 const CreateChannelSchema = z.object({
@@ -43,6 +63,7 @@ export function registerAlertRoutes(
   db: Database,
   auth: ReturnType<typeof createAuthMiddleware>,
   secretKey: string,
+  broker?: SseBroker,
 ) {
   app.get(
     '/api/v1/alerts',
@@ -114,6 +135,7 @@ export function registerAlertRoutes(
         entityId: id,
         ip: request.ip,
       });
+      broker?.publish('alert.updated', { alertId: id, action: 'ack' });
 
       return { data: updated };
     },
@@ -154,6 +176,7 @@ export function registerAlertRoutes(
         entityId: id,
         ip: request.ip,
       });
+      broker?.publish('alert.updated', { alertId: id, action: 'resolve' });
 
       return { data: updated };
     },
@@ -265,6 +288,14 @@ export function registerAlertRoutes(
         { retries: 1 },
       );
 
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'notification_channel.test',
+        entityType: 'notification_channel',
+        entityId: id,
+        ip: request.ip,
+      });
+
       return { ok: true };
     },
   );
@@ -373,6 +404,71 @@ export function registerAlertRoutes(
         actorUserId: request.auth?.user?.id,
         action: 'maintenance_window.delete',
         entityType: 'maintenance_window',
+        entityId: id,
+        ip: request.ip,
+      });
+      return { ok: true };
+    },
+  );
+
+  const CreateAlertRouteSchema = z.object({
+    channelId: z.string().uuid(),
+    match: z.record(z.unknown()).default({}),
+  });
+
+  app.get(
+    '/api/v1/alert-routes',
+    {
+      preHandler: [auth.authenticate],
+      schema: { tags: ['Alerts'], summary: 'Daftar aturan routing alert ke channel' },
+    },
+    async () => {
+      const rows = await db.select().from(alertRoutes);
+      return { data: rows };
+    },
+  );
+
+  app.post(
+    '/api/v1/alert-routes',
+    {
+      preHandler: [auth.requireRole('admin')],
+      schema: {
+        tags: ['Alerts'],
+        summary: 'Tambah aturan routing alert',
+        body: CreateAlertRouteSchema,
+      },
+    },
+    async (request, reply) => {
+      const body = CreateAlertRouteSchema.parse(request.body);
+      const [created] = await db
+        .insert(alertRoutes)
+        .values({ channelId: body.channelId, match: body.match })
+        .returning();
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'alert_route.create',
+        entityType: 'alert_route',
+        entityId: created?.id,
+        diff: body,
+        ip: request.ip,
+      });
+      return reply.status(201).send({ data: created });
+    },
+  );
+
+  app.delete(
+    '/api/v1/alert-routes/:id',
+    {
+      preHandler: [auth.requireRole('admin')],
+      schema: { tags: ['Alerts'], summary: 'Hapus aturan routing alert', params: IdParamSchema },
+    },
+    async (request) => {
+      const { id } = IdParamSchema.parse(request.params);
+      await db.delete(alertRoutes).where(eq(alertRoutes.id, id));
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'alert_route.delete',
+        entityType: 'alert_route',
         entityId: id,
         ip: request.ip,
       });

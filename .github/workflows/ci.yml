@@ -38,4 +38,12 @@ jobs:
       - run: pnpm test
         env:
           DATABASE_URL: postgresql://infraops:infraops@localhost:5432/infraops
+      - run: npx playwright install chromium --with-deps
+      - run: pnpm db:migrate && pnpm --filter @infraops/api start &
+        env:
+          DATABASE_URL: postgresql://infraops:infraops@localhost:5432/infraops
+          APP_SECRET_KEY: ci-test-secret-key-32-bytes-long-ok
+      - run: npx playwright test
+        env:
+          BASE_URL: http://localhost:3000
       - run: pnpm audit --audit-level=high || true

@@ -125,6 +125,37 @@ export function IncidentsPage() {
     },
   });
 
+  const publishStatusMutation = useMutation({
+    mutationFn: (inc: IncidentDetail) =>
+      apiFetch('/api/v1/status-updates', {
+        method: 'POST',
+        body: JSON.stringify({
+          incidentId: inc.id,
+          kind: inc.status === 'resolved' ? 'resolved' : 'investigating',
+          message: `[${inc.code}] ${inc.title}`,
+        }),
+      }),
+    onSuccess: () => pushToast('Pembaruan dipublikasikan ke Status Page', 'success'),
+  });
+
+  const createPostmortemMutation = useMutation({
+    mutationFn: (inc: IncidentDetail) =>
+      apiFetch('/api/v1/postmortems', {
+        method: 'POST',
+        body: JSON.stringify({
+          incidentId: inc.id,
+          summary: `Postmortem untuk ${inc.code}: ${inc.title}`,
+          impact: `Severity ${inc.severity}`,
+          rootCause: inc.rootCause ?? 'Sedang diinvestigasi',
+          whatWentWell: 'Tim merespons sesuai prosedur',
+          whatWentWrong: 'Perlu pencegahan berulang',
+          lessons: 'Tambahkan monitoring & alert lebih awal',
+        }),
+      }),
+    onSuccess: () => pushToast('Postmortem draft dibuat', 'success'),
+    onError: (err) => pushToast(err instanceof ApiRequestError ? err.message : 'Gagal membuat postmortem', 'error'),
+  });
+
   const handleCreate = (e: FormEvent) => {
     e.preventDefault();
     createMutation.mutate();
@@ -269,7 +300,7 @@ export function IncidentsPage() {
                 />
               </div>
               {canEdit && detailQuery.data.data.status !== 'resolved' && (
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
                   {(['investigating', 'mitigated', 'resolved'] as const).map((st) => (
                     <button
                       key={st}
@@ -286,6 +317,31 @@ export function IncidentsPage() {
                       → {st}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => publishStatusMutation.mutate(detailQuery.data.data)}
+                    className="rounded border border-sky-500/40 px-2.5 py-1 text-sky-300 hover:bg-sky-500/20"
+                  >
+                    Publikasikan Status
+                  </button>
+                </div>
+              )}
+              {canEdit && detailQuery.data.data.status === 'resolved' && (
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => publishStatusMutation.mutate(detailQuery.data.data)}
+                    className="rounded border border-sky-500/40 px-2.5 py-1 text-sky-300 hover:bg-sky-500/20"
+                  >
+                    Publikasikan Status
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => createPostmortemMutation.mutate(detailQuery.data.data)}
+                    className="rounded border border-emerald-500/40 px-2.5 py-1 text-emerald-300 hover:bg-emerald-500/20"
+                  >
+                    Buat Postmortem
+                  </button>
                 </div>
               )}
             </div>

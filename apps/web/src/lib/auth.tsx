@@ -7,6 +7,8 @@ export interface AuthUser {
   name: string;
   email: string;
   role: 'admin' | 'operator' | 'viewer';
+  totpEnabled?: boolean;
+  require2fa?: boolean;
 }
 
 interface AuthMeResponse {
@@ -17,7 +19,11 @@ interface AuthMeResponse {
 interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (
+    email: string,
+    password: string,
+    opts?: { totpCode?: string; recoveryCode?: string },
+  ) => Promise<AuthUser | null>;
   logout: () => Promise<void>;
 }
 
@@ -43,7 +49,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
 
   const loginMutation = useMutation({
-    mutationFn: async (vars: { email: string; password: string }) => {
+    mutationFn: async (vars: {
+      email: string;
+      password: string;
+      totpCode?: string;
+      recoveryCode?: string;
+    }) => {
       const res = await apiFetch<AuthMeResponse>('/api/v1/auth/login', {
         method: 'POST',
         body: JSON.stringify(vars),
@@ -72,8 +83,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user: data?.user ?? null,
         isLoading,
-        login: async (email, password) => {
-          await loginMutation.mutateAsync({ email, password });
+        login: async (email, password, opts) => {
+          const res = await loginMutation.mutateAsync({ email, password, ...opts });
+          return res.user;
         },
         logout: async () => {
           await logoutMutation.mutateAsync();

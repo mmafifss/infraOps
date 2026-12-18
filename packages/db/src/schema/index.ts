@@ -9,3 +9,4 @@ export * from './security.js';
 export * from './governance.js';
 export * from './operations.js';
 export * from './platform.js';
+export * from './knowledge.js';

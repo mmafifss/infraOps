@@ -17,7 +17,8 @@
     "test": "pnpm -r --workspace-concurrency=1 test",
     "db:generate": "pnpm --filter @infraops/db db:generate",
     "db:migrate": "pnpm --filter @infraops/db db:migrate",
-    "seed:demo": "pnpm --filter @infraops/api seed:demo"
+    "seed:demo": "pnpm --filter @infraops/api seed:demo",
+    "seed:glossary": "pnpm --filter @infraops/db seed:glossary"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",

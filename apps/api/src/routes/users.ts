@@ -2,8 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { count, desc, eq, ilike, or } from '@infraops/db';
 import type { Database } from '@infraops/db';
-import { users } from '@infraops/db';
-import { PaginationQuerySchema } from '@infraops/shared';
+import { users, userNotificationPrefs } from '@infraops/db';
+import { decryptSecret, encryptSecret, PaginationQuerySchema } from '@infraops/shared';
 import { hashPassword } from '../lib/auth.js';
 import { audit } from '../lib/audit.js';
 import { AppError } from '../lib/errors.js';
@@ -15,14 +15,21 @@ const CreateUserSchema = z.object({
   password: z.string().min(8).max(128),
   role: z.enum(['admin', 'operator', 'viewer']).default('viewer'),
   isActive: z.boolean().default(true),
+  require2fa: z.boolean().default(false),
 });
 
 const UpdateUserSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   role: z.enum(['admin', 'operator', 'viewer']).optional(),
   isActive: z.boolean().optional(),
+  require2fa: z.boolean().optional(),
   password: z.string().min(8).max(128).optional(),
   unlock: z.boolean().optional(),
+});
+
+const NotificationPrefsSchema = z.object({
+  telegramChatId: z.string().trim().max(100).optional().nullable(),
+  emailOverride: z.string().trim().email().optional().nullable(),
 });
 
 const IdParamSchema = z.object({ id: z.string().uuid() });
@@ -31,6 +38,7 @@ export function registerUserRoutes(
   app: FastifyInstance,
   db: Database,
   auth: ReturnType<typeof createAuthMiddleware>,
+  secretKey?: string,
 ) {
   app.get(
     '/api/v1/users',
@@ -57,6 +65,8 @@ export function registerUserRoutes(
           email: users.email,
           role: users.role,
           isActive: users.isActive,
+          totpEnabled: users.totpEnabled,
+          require2fa: users.require2fa,
           failedLoginCount: users.failedLoginCount,
           lockedUntil: users.lockedUntil,
           lastLoginAt: users.lastLoginAt,
@@ -104,6 +114,7 @@ export function registerUserRoutes(
           passwordHash,
           role: body.role,
           isActive: body.isActive,
+          require2fa: body.require2fa,
         })
         .returning({
           id: users.id,
@@ -111,6 +122,7 @@ export function registerUserRoutes(
           email: users.email,
           role: users.role,
           isActive: users.isActive,
+          require2fa: users.require2fa,
           createdAt: users.createdAt,
         });
 
@@ -153,6 +165,7 @@ export function registerUserRoutes(
       if (body.name !== undefined) updates.name = body.name;
       if (body.role !== undefined) updates.role = body.role;
       if (body.isActive !== undefined) updates.isActive = body.isActive;
+      if (body.require2fa !== undefined) updates.require2fa = body.require2fa;
       if (body.password !== undefined) updates.passwordHash = await hashPassword(body.password);
       if (body.unlock) {
         updates.failedLoginCount = 0;
@@ -169,6 +182,8 @@ export function registerUserRoutes(
           email: users.email,
           role: users.role,
           isActive: users.isActive,
+          totpEnabled: users.totpEnabled,
+          require2fa: users.require2fa,
           lockedUntil: users.lockedUntil,
           updatedAt: users.updatedAt,
         });
@@ -182,6 +197,7 @@ export function registerUserRoutes(
           name: body.name,
           role: body.role,
           isActive: body.isActive,
+          require2fa: body.require2fa,
           passwordChanged: body.password !== undefined,
           unlocked: body.unlock ?? false,
         },
@@ -189,6 +205,83 @@ export function registerUserRoutes(
       });
 
       return { data: updated };
+    },
+  );
+
+  app.get(
+    '/api/v1/me/notification-prefs',
+    {
+      preHandler: [auth.authenticate],
+      schema: { tags: ['Users'], summary: 'Preferensi notifikasi personal on-call' },
+    },
+    async (request) => {
+      const userId = request.auth?.user?.id;
+      if (!userId) throw new AppError(401, 'UNAUTHORIZED', 'Butuh sesi pengguna');
+      const [row] = await db
+        .select()
+        .from(userNotificationPrefs)
+        .where(eq(userNotificationPrefs.userId, userId))
+        .limit(1);
+      let telegramChatId: string | null = null;
+      if (row?.telegramChatIdEnc && secretKey) {
+        try {
+          telegramChatId = decryptSecret(row.telegramChatIdEnc, secretKey);
+        } catch {
+          telegramChatId = null;
+        }
+      }
+      return {
+        data: {
+          telegramChatId,
+          emailOverride: row?.emailOverride ?? null,
+        },
+      };
+    },
+  );
+
+  app.put(
+    '/api/v1/me/notification-prefs',
+    {
+      preHandler: [auth.authenticate],
+      schema: {
+        tags: ['Users'],
+        summary: 'Simpan preferensi notifikasi personal on-call',
+        body: NotificationPrefsSchema,
+      },
+    },
+    async (request) => {
+      const userId = request.auth?.user?.id;
+      if (!userId) throw new AppError(401, 'UNAUTHORIZED', 'Butuh sesi pengguna');
+      const body = NotificationPrefsSchema.parse(request.body);
+      const telegramChatIdEnc =
+        body.telegramChatId && secretKey ? encryptSecret(body.telegramChatId, secretKey) : null;
+
+      await db
+        .insert(userNotificationPrefs)
+        .values({
+          userId,
+          telegramChatIdEnc,
+          emailOverride: body.emailOverride ?? null,
+          updatedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: userNotificationPrefs.userId,
+          set: {
+            telegramChatIdEnc,
+            emailOverride: body.emailOverride ?? null,
+            updatedAt: new Date(),
+          },
+        });
+
+      await audit(db, {
+        actorUserId: userId,
+        action: 'user.notification_prefs_update',
+        entityType: 'user',
+        entityId: userId,
+        ip: request.ip,
+      });
+
+      return { ok: true };
     },
   );
 }

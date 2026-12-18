@@ -5,9 +5,12 @@ import {
   actionItems,
   assets,
   capacityForecasts,
+  changeAssets,
   changes,
   cronMonitors,
   cronRuns,
+  eolCycles,
+  eolProducts,
   incidentEvents,
   incidents,
   lifecycleFindings,
@@ -48,6 +51,7 @@ const CreateChangeSchema = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().max(4000).nullable().optional(),
   assetId: z.string().uuid().nullable().optional(),
+  assetIds: z.array(z.string().uuid()).optional(),
   serviceId: z.string().uuid().nullable().optional(),
   type: z.enum(['standard', 'normal', 'emergency']).default('normal'),
   risk: z.enum(['low', 'medium', 'high']).default('low'),
@@ -334,6 +338,13 @@ export function registerOperationsRoutes(
         ip: request.ip,
       });
 
+      if (created && body.assetIds && body.assetIds.length > 0) {
+        await db
+          .insert(changeAssets)
+          .values(body.assetIds.map((aid) => ({ changeId: created.id, assetId: aid })))
+          .onConflictDoNothing();
+      }
+
       return reply.status(201).send({
         data: created ? { ...created, code: `CHG-${String(created.number).padStart(4, '0')}` } : null,
         meta: { overlapWarning },
@@ -475,6 +486,15 @@ export function registerOperationsRoutes(
         })
         .returning();
 
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'postmortem.create',
+        entityType: 'postmortem',
+        entityId: created?.id,
+        diff: { incidentId: body.incidentId },
+        ip: request.ip,
+      });
+
       return reply.status(201).send({ data: created });
     },
   );
@@ -519,7 +539,130 @@ export function registerOperationsRoutes(
           priority: body.priority,
         })
         .returning();
+
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'action_item.create',
+        entityType: 'action_item',
+        entityId: created?.id,
+        diff: { title: body.title, priority: body.priority },
+        ip: request.ip,
+      });
+
       return reply.status(201).send({ data: created });
+    },
+  );
+
+  app.patch(
+    '/api/v1/action-items/:id',
+    {
+      preHandler: [auth.requireRole('admin', 'operator')],
+      schema: {
+        tags: ['Postmortems'],
+        summary: 'Ubah status action item',
+        params: IdParamSchema,
+        body: z.object({ status: z.enum(['open', 'in_progress', 'done', 'wont_do']) }),
+      },
+    },
+    async (request) => {
+      const { id } = IdParamSchema.parse(request.params);
+      const { status } = request.body as { status: 'open' | 'in_progress' | 'done' | 'wont_do' };
+      const [updated] = await db
+        .update(actionItems)
+        .set({ status, updatedAt: new Date() })
+        .where(eq(actionItems.id, id))
+        .returning();
+      if (!updated) throw new AppError(404, 'NOT_FOUND', 'Action item tidak ditemukan');
+
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'action_item.update',
+        entityType: 'action_item',
+        entityId: id,
+        diff: { status },
+        ip: request.ip,
+      });
+      return { data: updated };
+    },
+  );
+
+  app.post(
+    '/api/v1/lifecycle/sync-eol',
+    {
+      preHandler: [auth.requireRole('admin', 'operator')],
+      schema: {
+        tags: ['Lifecycle'],
+        summary: 'Sinkronkan data EOL dari endoflife.date secara manual',
+        body: z.object({ slug: z.string().trim().min(1).max(80).optional() }).optional(),
+      },
+    },
+    async (request) => {
+      const body = (request.body ?? {}) as { slug?: string };
+      const slugs = body.slug
+        ? [body.slug]
+        : (
+            await db.selectDistinct({ slug: assets.osProductSlug }).from(assets)
+          )
+            .map((r) => r.slug)
+            .filter((s): s is string => Boolean(s));
+
+      let synced = 0;
+      for (const slug of slugs) {
+        try {
+          const res = await fetch(`https://endoflife.date/api/${encodeURIComponent(slug)}.json`, {
+            signal: AbortSignal.timeout(10_000),
+          });
+          if (!res.ok) continue;
+          const cycles = (await res.json()) as Array<{
+            cycle: string | number;
+            releaseDate?: string | false;
+            eol?: string | boolean;
+            lts?: boolean;
+            latest?: string;
+          }>;
+          const [prod] = await db
+            .insert(eolProducts)
+            .values({ slug, name: slug, syncedAt: new Date() })
+            .onConflictDoUpdate({ target: eolProducts.slug, set: { syncedAt: new Date() } })
+            .returning();
+          if (!prod) continue;
+          for (const c of cycles) {
+            const eolDate =
+              typeof c.eol === 'string' && /^\d{4}-\d{2}-\d{2}/.test(c.eol) ? new Date(c.eol) : null;
+            const releaseDate =
+              typeof c.releaseDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(c.releaseDate)
+                ? new Date(c.releaseDate)
+                : null;
+            await db
+              .insert(eolCycles)
+              .values({
+                productId: prod.id,
+                cycle: String(c.cycle),
+                releaseDate,
+                eolDate,
+                lts: Boolean(c.lts),
+                latestVersion: c.latest ?? null,
+              })
+              .onConflictDoUpdate({
+                target: [eolCycles.productId, eolCycles.cycle],
+                set: { releaseDate, eolDate, lts: Boolean(c.lts), latestVersion: c.latest ?? null },
+              });
+          }
+          synced++;
+        } catch {
+          // ignore unreachable upstream
+        }
+      }
+
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'lifecycle.sync_eol',
+        entityType: 'eol_product',
+        diff: { slugs, synced },
+        ip: request.ip,
+      });
+
+      return { data: { requested: slugs.length, synced } };
     },
   );
 }

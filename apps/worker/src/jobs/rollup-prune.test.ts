@@ -23,7 +23,9 @@ describe('Daily Rollup & Partition Prune (T-105 & T-113)', () => {
 
   beforeAll(async () => {
     const dbUrl =
-      process.env.DATABASE_URL ?? 'postgresql://infraops:infraops@localhost:5433/infraops';
+      process.env.TEST_DATABASE_URL ??
+      (process.env.CI ? process.env.DATABASE_URL : undefined) ??
+      'postgresql://infraops:infraops@localhost:5433/infraops_test';
     const conn = createDb(dbUrl);
     db = conn.db;
     pool = conn.pool;

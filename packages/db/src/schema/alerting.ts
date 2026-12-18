@@ -35,6 +35,10 @@ export const alertSourceEnum = pgEnum('alert_source', [
   'oncall_gap',
   'config_changed',
   'discovery',
+  'warranty',
+  'license',
+  'maintenance_task',
+  'doc_review',
 ]);
 
 export const alertSeverityEnum = pgEnum('alert_severity', ['critical', 'warning', 'info']);

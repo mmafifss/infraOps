@@ -119,6 +119,15 @@ export function MonitorsPage() {
     },
   });
 
+  const deleteMonitorMutation = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/v1/monitors/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      pushToast('Monitor dihapus', 'info');
+      setSelectedId(null);
+      qc.invalidateQueries({ queryKey: ['monitors'] });
+    },
+  });
+
   const columns: ColumnDef<MonitorRow, unknown>[] = [
     {
       accessorKey: 'name',
@@ -254,12 +263,23 @@ export function MonitorsPage() {
           <div className="space-y-4 text-xs">
             <div className="flex items-center justify-between">
               <StatusBadge status={detailQuery.data.data.currentState} />
-              <span className="font-mono text-slate-300">
-                Uptime 30d:{' '}
-                {detailQuery.data.data.uptime30dPct !== null
-                  ? `${detailQuery.data.data.uptime30dPct}%`
-                  : '—'}
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-slate-300">
+                  Uptime 30d:{' '}
+                  {detailQuery.data.data.uptime30dPct !== null
+                    ? `${detailQuery.data.data.uptime30dPct}%`
+                    : '—'}
+                </span>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => deleteMonitorMutation.mutate(detailQuery.data.data.id)}
+                    className="rounded border border-rose-500/40 px-2 py-0.5 text-[11px] text-rose-300 hover:bg-rose-500/20"
+                  >
+                    Hapus
+                  </button>
+                )}
+              </div>
             </div>
 
             <LatencySparkline checks={detailQuery.data.data.recentChecks} />

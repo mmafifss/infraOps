@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { and, asc, count, desc, eq, gte, isNull, or, sql, type Database } from '@infraops/db';
-import { alerts, incidentEvents, incidents, runbooks } from '@infraops/db';
+import { and, asc, count, desc, eq, gte, inArray, isNull, lte, or, sql, type Database } from '@infraops/db';
+import { alerts, changeAssets, changes, incidentEvents, incidents, runbooks } from '@infraops/db';
 import { PaginationQuerySchema } from '@infraops/shared';
 import { audit } from '../lib/audit.js';
 import { AppError } from '../lib/errors.js';
@@ -192,12 +192,40 @@ export function registerIncidentRoutes(
         .orderBy(sql`CASE WHEN ${runbooks.assetId} IS NOT NULL THEN 0 ELSE 1 END`)
         .limit(10);
 
+      // T-508: 24h change correlation before incident startedAt
+      const windowStart = new Date(incident.startedAt.getTime() - 24 * 3600_000);
+      let suspectedChanges: Array<typeof changes.$inferSelect> = [];
+      if (incident.assetId) {
+        const assetChangeLinks = await db
+          .select({ changeId: changeAssets.changeId })
+          .from(changeAssets)
+          .where(eq(changeAssets.assetId, incident.assetId));
+        const linkedIds = assetChangeLinks.map((l) => l.changeId);
+        const changeConds = [eq(changes.assetId, incident.assetId)];
+        if (linkedIds.length > 0) {
+          changeConds.push(inArray(changes.id, linkedIds));
+        }
+        suspectedChanges = await db
+          .select()
+          .from(changes)
+          .where(
+            and(
+              or(...changeConds),
+              gte(changes.createdAt, windowStart),
+              lte(changes.createdAt, incident.startedAt),
+            ),
+          )
+          .orderBy(desc(changes.createdAt))
+          .limit(10);
+      }
+
       return {
         data: {
           ...incident,
           code: `INC-${String(incident.number).padStart(4, '0')}`,
           events,
           relatedRunbooks,
+          suspectedChanges,
         },
       };
     },
@@ -389,6 +417,15 @@ export function registerIncidentRoutes(
           authorId: request.auth?.user?.id ?? null,
         })
         .returning();
+
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'incident.event_add',
+        entityType: 'incident',
+        entityId: id,
+        diff: { eventId: created?.id },
+        ip: request.ip,
+      });
 
       return reply.status(201).send({ data: created });
     },

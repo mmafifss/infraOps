@@ -267,6 +267,15 @@ export function registerGovernanceRoutes(
         .where(eq(maintenanceTasks.id, id))
         .returning();
 
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'maintenance_task.done',
+        entityType: 'maintenance_task',
+        entityId: id,
+        diff: { lastDoneAt: now.toISOString(), nextDueAt: nextDueAt.toISOString() },
+        ip: request.ip,
+      });
+
       return { data: updated };
     },
   );

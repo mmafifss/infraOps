@@ -10,6 +10,8 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [needsTotp, setNeedsTotp] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -18,11 +20,26 @@ export function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await login(email, password);
-      navigate('/', { replace: true });
+      const trimmed = totpCode.trim();
+      const opts = needsTotp
+        ? /^\d{6}$/.test(trimmed)
+          ? { totpCode: trimmed }
+          : { recoveryCode: trimmed }
+        : undefined;
+      const loggedUser = await login(email, password, opts);
+      if (loggedUser?.require2fa && !loggedUser.totpEnabled) {
+        navigate('/settings', { replace: true });
+      } else {
+        navigate('/', { replace: true });
+      }
     } catch (err) {
       if (err instanceof ApiRequestError) {
-        setError(err.message);
+        if (err.code === 'TOTP_REQUIRED') {
+          setNeedsTotp(true);
+          setError('Masukkan kode 2FA TOTP 6-digit atau recovery code.');
+        } else {
+          setError(err.message);
+        }
       } else {
         setError('Gagal terhubung ke server');
       }
@@ -73,6 +90,22 @@ export function LoginPage() {
               className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-sky-500 focus:outline-none"
             />
           </div>
+          {needsTotp && (
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Kode 2FA (6 digit) / Recovery Code
+              </label>
+              <input
+                type="text"
+                required
+                autoFocus
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value)}
+                placeholder="123456"
+                className="w-full rounded-lg border border-sky-500/50 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:border-sky-500 focus:outline-none"
+              />
+            </div>
+          )}
           <button
             type="submit"
             disabled={submitting}

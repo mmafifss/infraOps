@@ -33,6 +33,7 @@ export const users = pgTable('users', {
   totpEnabled: boolean('totp_enabled').notNull().default(false),
   totpRecoveryHashes: text('totp_recovery_hashes').array().notNull().default([]),
   require2fa: boolean('require_2fa').notNull().default(false),
+  preferences: jsonb('preferences').notNull().default({}),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

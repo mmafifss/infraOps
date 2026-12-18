@@ -22,6 +22,48 @@ export function PlatformOpsPage() {
     baseUrl: '',
     credential: '',
   });
+  const [netForm, setNetForm] = useState({
+    assetId: '',
+    vendor: 'cisco_ios' as 'cisco_ios' | 'mikrotik' | 'juniper' | 'linux' | 'generic',
+    sshHost: '',
+    sshPort: '22',
+    username: '',
+    password: '',
+  });
+  const [scanForm, setScanForm] = useState({
+    subnetId: '',
+    scanType: 'ping_sweep' as 'ping_sweep' | 'tcp_top100',
+  });
+
+  const assetsSelectQuery = useQuery({
+    queryKey: ['assets', 'platform-select'],
+    queryFn: () => apiFetch<{ data: Array<{ id: string; hostname: string }> }>('/api/v1/assets?page_size=100'),
+    enabled: tab === 'netcfg' && canEdit,
+  });
+
+  const subnetsSelectQuery = useQuery({
+    queryKey: ['subnets', 'platform-select'],
+    queryFn: () => apiFetch<{ data: Array<{ id: string; cidr: string; name: string }> }>('/api/v1/subnets'),
+    enabled: tab === 'discovery' && canEdit,
+  });
+
+  const scansQuery = useQuery({
+    queryKey: ['discovery', 'scans'],
+    queryFn: () =>
+      apiFetch<{ data: Array<{ id: string; subnetId: string; scanType: string; lastRunAt: string | null }> }>(
+        '/api/v1/discovery/scans',
+      ),
+    enabled: tab === 'discovery',
+  });
+
+  const escalationQuery = useQuery({
+    queryKey: ['escalation-policies'],
+    queryFn: () =>
+      apiFetch<{ data: Array<{ id: string; name: string; isDefault: boolean; steps: unknown[] }> }>(
+        '/api/v1/escalation-policies',
+      ),
+    enabled: tab === 'oncall',
+  });
 
   const oncallQuery = useQuery({
     queryKey: ['oncall', 'schedules'],
@@ -120,6 +162,64 @@ export function PlatformOpsPage() {
     },
   });
 
+  const createNetDeviceMutation = useMutation({
+    mutationFn: () =>
+      apiFetch('/api/v1/network-devices', {
+        method: 'POST',
+        body: JSON.stringify({
+          assetId: netForm.assetId,
+          vendor: netForm.vendor,
+          sshHost: netForm.sshHost,
+          sshPort: Number(netForm.sshPort) || 22,
+          username: netForm.username,
+          password: netForm.password,
+        }),
+      }),
+    onSuccess: () => {
+      pushToast('Perangkat jaringan ditambahkan', 'success');
+      setNetForm({ assetId: '', vendor: 'cisco_ios', sshHost: '', sshPort: '22', username: '', password: '' });
+      qc.invalidateQueries({ queryKey: ['network-devices'] });
+    },
+    onError: (err) => pushToast(err instanceof ApiRequestError ? err.message : 'Gagal', 'error'),
+  });
+
+  const triggerNetBackupMutation = useMutation({
+    mutationFn: (assetId: string) =>
+      apiFetch(`/api/v1/network-devices/${assetId}/backup`, { method: 'POST', body: '{}' }),
+    onSuccess: () => pushToast('Backup konfigurasi SSH dijadwalkan ke worker', 'success'),
+  });
+
+  const createScanMutation = useMutation({
+    mutationFn: () =>
+      apiFetch('/api/v1/discovery/scans', {
+        method: 'POST',
+        body: JSON.stringify(scanForm),
+      }),
+    onSuccess: () => {
+      pushToast('Jadwal discovery scan dibuat', 'success');
+      qc.invalidateQueries({ queryKey: ['discovery', 'scans'] });
+    },
+  });
+
+  const runScanMutation = useMutation({
+    mutationFn: (scanId: string) =>
+      apiFetch(`/api/v1/discovery/scans/${scanId}/run`, { method: 'POST', body: '{}' }),
+    onSuccess: () => pushToast('Discovery scan nmap dipicu di worker', 'success'),
+  });
+
+  const syncIntMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch(`/api/v1/integrations/${id}/sync`, { method: 'POST', body: '{}' }),
+    onSuccess: () => pushToast('Sinkronisasi integrasi dipicu di worker', 'success'),
+  });
+
+  const testIntMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<{ vmCount: number }>(`/api/v1/integrations/${id}/test`, { method: 'POST', body: '{}' }),
+    onSuccess: (res) => pushToast(`Koneksi OK (${res.vmCount} VM ditemukan)`, 'success'),
+    onError: (err) => pushToast(err instanceof ApiRequestError ? err.message : 'Test koneksi gagal', 'error'),
+  });
+
   const snaps = snapshotsQuery.data?.data ?? [];
   const diffParts =
     snaps.length >= 2 ? diffLines(snaps[1]!.content, snaps[0]!.content) : [];
@@ -200,26 +300,116 @@ export function PlatformOpsPage() {
               </div>
             ))}
           </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-2">
+            <h3 className="font-semibold text-sm">Escalation Policies</h3>
+            {(escalationQuery.data?.data ?? []).length === 0 ? (
+              <p className="text-slate-400">Belum ada escalation policy.</p>
+            ) : (
+              escalationQuery.data!.data.map((p) => (
+                <div key={p.id} className="flex items-center justify-between border-t border-slate-800 pt-2">
+                  <span className="font-medium">{p.name}</span>
+                  <span className="font-mono text-slate-400">
+                    {p.steps.length} step {p.isDefault ? '(Default)' : ''}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
 
       {tab === 'netcfg' && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 text-xs">
-          <div className="space-y-2">
-            {(netDevicesQuery.data?.data ?? []).map((d) => (
-              <button
-                key={d.assetId}
-                type="button"
-                onClick={() => setSelectedNetAssetId(d.assetId)}
-                className="w-full rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-left hover:border-slate-700"
+        <div className="space-y-4 text-xs">
+          {canEdit && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                createNetDeviceMutation.mutate();
+              }}
+              className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 grid grid-cols-1 gap-2 sm:grid-cols-6"
+            >
+              <select
+                required
+                value={netForm.assetId}
+                onChange={(e) => setNetForm({ ...netForm, assetId: e.target.value })}
+                className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5"
               >
-                <p className="font-semibold">{d.hostname}</p>
-                <p className="font-mono text-slate-400">
-                  {d.vendor} • {d.sshHost}
-                </p>
+                <option value="">-- Pilih Aset --</option>
+                {(assetsSelectQuery.data?.data ?? []).map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.hostname}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={netForm.vendor}
+                onChange={(e) => setNetForm({ ...netForm, vendor: e.target.value as typeof netForm.vendor })}
+                className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5"
+              >
+                <option value="cisco_ios">cisco_ios</option>
+                <option value="mikrotik">mikrotik</option>
+                <option value="juniper">juniper</option>
+                <option value="linux">linux</option>
+                <option value="generic">generic</option>
+              </select>
+              <input
+                required
+                placeholder="SSH Host / IP"
+                value={netForm.sshHost}
+                onChange={(e) => setNetForm({ ...netForm, sshHost: e.target.value })}
+                className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 font-mono"
+              />
+              <input
+                required
+                placeholder="SSH User"
+                value={netForm.username}
+                onChange={(e) => setNetForm({ ...netForm, username: e.target.value })}
+                className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5"
+              />
+              <input
+                type="password"
+                placeholder="SSH Password"
+                value={netForm.password}
+                onChange={(e) => setNetForm({ ...netForm, password: e.target.value })}
+                className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5"
+              />
+              <button
+                type="submit"
+                className="rounded-lg bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500"
+              >
+                Tambah Device
               </button>
-            ))}
-          </div>
+            </form>
+          )}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <div className="space-y-2">
+              {(netDevicesQuery.data?.data ?? []).map((d) => (
+                <div
+                  key={d.assetId}
+                  className="rounded-xl border border-slate-800 bg-slate-900/60 p-3 space-y-2"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedNetAssetId(d.assetId)}
+                    className="w-full text-left hover:text-sky-300"
+                  >
+                    <p className="font-semibold">{d.hostname}</p>
+                    <p className="font-mono text-slate-400">
+                      {d.vendor} • {d.sshHost}
+                    </p>
+                  </button>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => triggerNetBackupMutation.mutate(d.assetId)}
+                      className="rounded border border-sky-500/40 px-2 py-0.5 text-[11px] text-sky-300 hover:bg-sky-500/20"
+                    >
+                      Backup Sekarang
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
           <div className="lg:col-span-2 rounded-xl border border-slate-800 bg-slate-950 p-4 font-mono text-[11px]">
             {diffParts.length > 0 ? (
               diffParts.map((part, idx) => (
@@ -241,10 +431,59 @@ export function PlatformOpsPage() {
             )}
           </div>
         </div>
+        </div>
       )}
 
       {tab === 'discovery' && (
-        <div className="divide-y divide-slate-800 rounded-xl border border-slate-800 bg-slate-900/60 text-xs">
+        <div className="space-y-4 text-xs">
+          {canEdit && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                createScanMutation.mutate();
+              }}
+              className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 flex flex-wrap gap-2"
+            >
+              <select
+                required
+                value={scanForm.subnetId}
+                onChange={(e) => setScanForm({ ...scanForm, subnetId: e.target.value })}
+                className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5"
+              >
+                <option value="">-- Pilih Subnet --</option>
+                {(subnetsSelectQuery.data?.data ?? []).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.cidr})
+                  </option>
+                ))}
+              </select>
+              <select
+                value={scanForm.scanType}
+                onChange={(e) => setScanForm({ ...scanForm, scanType: e.target.value as 'ping_sweep' | 'tcp_top100' })}
+                className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5"
+              >
+                <option value="ping_sweep">ping_sweep</option>
+                <option value="tcp_top100">tcp_top100</option>
+              </select>
+              <button
+                type="submit"
+                className="rounded-lg bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500"
+              >
+                Tambah Scan
+              </button>
+              {(scansQuery.data?.data ?? []).map((sc) => (
+                <button
+                  key={sc.id}
+                  type="button"
+                  onClick={() => runScanMutation.mutate(sc.id)}
+                  className="rounded-lg border border-sky-500/40 px-3 py-1.5 text-sky-300 hover:bg-sky-500/20"
+                >
+                  Jalankan Scan ({sc.scanType})
+                </button>
+              ))}
+            </form>
+          )}
+          <div className="divide-y divide-slate-800 rounded-xl border border-slate-800 bg-slate-900/60">
           {(discoveryQuery.data?.data ?? []).length === 0 ? (
             <p className="p-4 text-slate-400">Belum ada host hasil discovery.</p>
           ) : (
@@ -278,6 +517,7 @@ export function PlatformOpsPage() {
               </div>
             ))
           )}
+          </div>
         </div>
       )}
 
@@ -334,7 +574,27 @@ export function PlatformOpsPage() {
                     [{i.type}] {i.baseUrl}
                   </span>
                 </div>
-                <StatusBadge status={i.lastStatus === 'ok' ? 'up' : 'info'} label={i.lastStatus ?? 'idle'} />
+                <div className="flex items-center gap-2">
+                  {isAdmin && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => testIntMutation.mutate(i.id)}
+                        className="rounded border border-slate-700 px-2 py-0.5 text-[11px] hover:bg-slate-800"
+                      >
+                        Test
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => syncIntMutation.mutate(i.id)}
+                        className="rounded border border-sky-500/40 px-2 py-0.5 text-[11px] text-sky-300 hover:bg-sky-500/20"
+                      >
+                        Sync Sekarang
+                      </button>
+                    </>
+                  )}
+                  <StatusBadge status={i.lastStatus === 'ok' ? 'up' : 'info'} label={i.lastStatus ?? 'idle'} />
+                </div>
               </div>
             ))}
           </div>

@@ -16,6 +16,10 @@ export function setCsrfToken(token: string | null) {
   csrfTokenCache = token;
 }
 
+export function getCsrfToken(): string | null {
+  return csrfTokenCache;
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   const method = (init.method ?? 'GET').toUpperCase();

@@ -4,6 +4,7 @@ import { createDb } from '@infraops/db';
 import { parseEnv } from '@infraops/shared';
 import { buildApp } from './app.js';
 import { seedInitialAdminAndSettings } from './lib/auth.js';
+import { startPostgresEventListener } from './lib/sse.js';
 
 export { buildApp } from './app.js';
 
@@ -14,9 +15,14 @@ if (isMain) {
   const env = parseEnv();
   const { db, pool } = createDb(env.DATABASE_URL);
   await seedInitialAdminAndSettings(db, env);
-  const { app } = await buildApp({ db, env });
+  const { app, broker } = await buildApp({ db, env });
+  const pgListener = await startPostgresEventListener(env.DATABASE_URL, broker).catch((err) => {
+    console.warn('SSE Postgres listener gagal dimulai:', err);
+    return null;
+  });
 
   const shutdown = async () => {
+    if (pgListener) await pgListener.close();
     await app.close();
     await pool.end();
     process.exit(0);

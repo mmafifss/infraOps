@@ -50,6 +50,13 @@
       "when": 1797606653613,
       "tag": "0006_little_paibok",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797608533171,
+      "tag": "0007_narrow_jack_flag",
+      "breakpoints": true
     }
   ]
 }

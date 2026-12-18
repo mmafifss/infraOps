@@ -30,5 +30,9 @@ export function createDb(connectionString: string) {
   return { db, pool };
 }
 
+export function createPgClient(connectionString: string) {
+  return new pg.Client({ connectionString });
+}
+
 export type Database = ReturnType<typeof createDb>['db'];
 export type DbPool = pg.Pool;

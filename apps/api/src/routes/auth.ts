@@ -184,6 +184,7 @@ export function registerAuthRoutes(
           email: user.email,
           role: user.role,
           totpEnabled: user.totpEnabled,
+          require2fa: user.require2fa,
         },
         csrfToken,
       };
@@ -273,6 +274,105 @@ export function registerAuthRoutes(
       await audit(db, {
         actorUserId: userId,
         action: 'auth.2fa_enabled',
+        entityType: 'user',
+        entityId: userId,
+        ip: request.ip,
+      });
+
+      return { ok: true };
+    },
+  );
+
+  const Disable2faSchema = z.object({
+    password: z.string().min(1),
+  });
+
+  app.post(
+    '/api/v1/auth/2fa/disable',
+    {
+      preHandler: [authMiddleware.authenticate],
+      schema: {
+        tags: ['Auth'],
+        summary: 'Nonaktifkan 2FA TOTP pada akun sendiri',
+        body: Disable2faSchema,
+      },
+    },
+    async (request) => {
+      const userId = request.auth?.user?.id;
+      if (!userId) throw new AppError(401, 'UNAUTHORIZED', 'Butuh sesi pengguna');
+
+      const { password } = Disable2faSchema.parse(request.body);
+      const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+      if (!user) throw new AppError(404, 'NOT_FOUND', 'Pengguna tidak ditemukan');
+      if (user.require2fa) {
+        throw new AppError(403, 'FORBIDDEN', 'Kebijakan admin mewajibkan 2FA tetap aktif pada akun ini');
+      }
+
+      const valid = await verifyPassword(user.passwordHash, password);
+      if (!valid) {
+        throw new AppError(401, 'INVALID_CREDENTIALS', 'Password salah');
+      }
+
+      await db
+        .update(users)
+        .set({
+          totpEnabled: false,
+          totpSecretEnc: null,
+          totpRecoveryHashes: [],
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, userId));
+
+      await audit(db, {
+        actorUserId: userId,
+        action: 'auth.2fa_disabled',
+        entityType: 'user',
+        entityId: userId,
+        ip: request.ip,
+      });
+
+      return { ok: true };
+    },
+  );
+
+  const ChangePasswordSchema = z.object({
+    currentPassword: z.string().min(1),
+    newPassword: z.string().min(8).max(128),
+  });
+
+  app.post(
+    '/api/v1/auth/change-password',
+    {
+      preHandler: [authMiddleware.authenticate],
+      schema: {
+        tags: ['Auth'],
+        summary: 'Ganti password akun sendiri',
+        body: ChangePasswordSchema,
+      },
+    },
+    async (request) => {
+      const userId = request.auth?.user?.id;
+      if (!userId) throw new AppError(401, 'UNAUTHORIZED', 'Butuh sesi pengguna');
+
+      const { currentPassword, newPassword } = ChangePasswordSchema.parse(request.body);
+      const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+      if (!user) throw new AppError(404, 'NOT_FOUND', 'Pengguna tidak ditemukan');
+
+      const valid = await verifyPassword(user.passwordHash, currentPassword);
+      if (!valid) {
+        throw new AppError(401, 'INVALID_CREDENTIALS', 'Password saat ini salah');
+      }
+
+      const { hashPassword } = await import('../lib/auth.js');
+      const passwordHash = await hashPassword(newPassword);
+      await db
+        .update(users)
+        .set({ passwordHash, updatedAt: new Date() })
+        .where(eq(users.id, userId));
+
+      await audit(db, {
+        actorUserId: userId,
+        action: 'auth.password_changed',
         entityType: 'user',
         entityId: userId,
         ip: request.ip,

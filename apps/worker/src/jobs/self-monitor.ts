@@ -37,7 +37,10 @@ export async function runDatabaseBackup(databaseUrl: string, backupDir = './back
     child.on('close', (code) => resolve(code === 0));
   });
 
-  if (!ok) return null;
+  if (!ok) {
+    await fs.unlink(outFile).catch(() => undefined);
+    return null;
+  }
 
   // Rotate backups > 14 days
   const cutoff = Date.now() - 14 * 86_400_000;

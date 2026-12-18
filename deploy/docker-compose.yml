@@ -8,6 +8,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-infraops}
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
     ports:
       - "${DB_PORT:-5433}:5432"
     healthcheck:
@@ -52,8 +53,12 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://${POSTGRES_USER:-infraops}:${POSTGRES_PASSWORD:-infraops}@db:5432/${POSTGRES_DB:-infraops}
+    # NET_RAW for ICMP ping; NET_ADMIN for nmap ARP discovery scans (limit to trusted internal network)
     cap_add:
       - NET_RAW
+      - NET_ADMIN
+    volumes:
+      - ../backups:/app/backups
     command: ["node", "apps/worker/dist/index.js"]
 
   prometheus:
@@ -61,12 +66,16 @@ services:
     profiles: ["observability"]
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/metrics_token:/etc/prometheus/metrics_token:ro
     ports:
       - "9090:9090"
 
   grafana:
     image: grafana/grafana:latest
     profiles: ["observability"]
+    volumes:
+      - ./monitoring/grafana-provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana-dashboard.json:/var/lib/grafana/dashboards/infraops-hub.json:ro
     ports:
       - "3001:3000"
 

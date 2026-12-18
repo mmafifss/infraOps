@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Activity,
   Bell,
+  BookMarked,
   BookOpen,
   Boxes,
   CalendarClock,
@@ -11,6 +12,7 @@ import {
   Cpu,
   DatabaseBackup,
   FileBarChart2,
+  FileSearch,
   Flame,
   GitBranch,
   LayoutDashboard,
@@ -25,6 +27,8 @@ import {
   Shield,
   ShieldCheck,
 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { apiFetch } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { StatusBadge } from '../ui';
 import { QuickSearchModal } from './QuickSearchModal';
@@ -37,7 +41,9 @@ const NAV_ITEMS = [
   { to: '/alerts', label: 'Alert', icon: Bell },
   { to: '/backups', label: 'Backup', icon: DatabaseBackup },
   { to: '/incidents', label: 'Insiden', icon: Flame },
-  { to: '/runbooks', label: 'Runbook', icon: BookOpen },
+  { to: '/docs', label: 'Docs', icon: BookOpen },
+  { to: '/glossary', label: 'Glossary', icon: BookMarked },
+  { to: '/runbooks', label: 'Runbook (Legacy)', icon: BookOpen },
   { to: '/firewall', label: 'Firewall', icon: Shield },
   { to: '/logs', label: 'Logs & Keamanan', icon: ScrollText },
   { to: '/reports', label: 'Laporan & Lisensi', icon: FileBarChart2 },
@@ -45,6 +51,7 @@ const NAV_ITEMS = [
   { to: '/operations', label: 'Capacity & Changes', icon: Cpu },
   { to: '/platform', label: 'On-Call & Discovery', icon: Radar },
   { to: '/maintenance', label: 'Maintenance', icon: CalendarClock },
+  { to: '/audit-logs', label: 'Audit Log', icon: FileSearch },
   { to: '/settings', label: 'Pengaturan', icon: Settings },
   { to: '/dev/components', label: 'UI Kit', icon: Palette },
 ];
@@ -55,6 +62,16 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+
+  const oncallQuery = useQuery({
+    queryKey: ['oncall', 'topbar'],
+    queryFn: () =>
+      apiFetch<{ data: Array<{ name: string; currentUserId: string | null }> }>(
+        '/api/v1/oncall/schedules',
+      ),
+    staleTime: 60_000,
+  });
+  const activeOncall = (oncallQuery.data?.data ?? []).find((s) => s.currentUserId);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -170,6 +187,14 @@ export function AppShell({ children }: { children?: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-3 text-xs text-slate-400">
+            {activeOncall && (
+              <NavLink
+                to="/platform"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] text-sky-300 hover:bg-sky-500/20"
+              >
+                <span>On-Call: {activeOncall.name}</span>
+              </NavLink>
+            )}
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
               <span>Sistem Aktif</span>

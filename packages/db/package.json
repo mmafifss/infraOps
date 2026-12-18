@@ -16,7 +16,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "node dist/migrate.js"
+    "db:migrate": "node dist/migrate.js",
+    "seed:glossary": "node --env-file-if-exists=../../.env dist/seed-glossary.js"
   },
   "dependencies": {
     "drizzle-orm": "^0.38.3",

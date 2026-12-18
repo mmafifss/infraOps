@@ -127,8 +127,94 @@ export async function runEscalationWatch(
             .from(userNotificationPrefs)
             .where(eq(userNotificationPrefs.userId, oncallUserId))
             .limit(1);
+
           if (prefs?.telegramChatIdEnc) {
-            notified = true;
+            const [tgCh] = await db
+              .select()
+              .from(notificationChannels)
+              .where(eq(notificationChannels.type, 'telegram'))
+              .limit(1);
+            if (tgCh) {
+              try {
+                const cfg = ChannelConfigSchema.parse(
+                  JSON.parse(decryptSecret(tgCh.configEnc, secretKey)),
+                );
+                if (cfg.type === 'telegram') {
+                  const personalChatId = decryptSecret(prefs.telegramChatIdEnc, secretKey);
+                  await sendFn(
+                    { type: 'telegram', botToken: cfg.botToken, chatId: personalChatId },
+                    {
+                      alertId: alert.id,
+                      kind: 'firing',
+                      severity: alert.severity,
+                      title: `[Eskalasi On-Call Step ${nextStepIndex + 1}] ${alert.title}`,
+                      body: `Anda sedang on-call pada jadwal ${sched.name}.`,
+                    },
+                  );
+                  await db.insert(notificationLog).values({
+                    alertId: alert.id,
+                    channelId: tgCh.id,
+                    kind: 'firing',
+                    status: 'sent',
+                    escalationStep: nextStepIndex + 1,
+                  });
+                  notified = true;
+                }
+              } catch (err) {
+                await db.insert(notificationLog).values({
+                  alertId: alert.id,
+                  channelId: tgCh.id,
+                  kind: 'firing',
+                  status: 'failed',
+                  escalationStep: nextStepIndex + 1,
+                  error: err instanceof Error ? err.message : String(err),
+                });
+              }
+            }
+          }
+
+          if (!notified && prefs?.emailOverride) {
+            const [emailCh] = await db
+              .select()
+              .from(notificationChannels)
+              .where(eq(notificationChannels.type, 'email'))
+              .limit(1);
+            if (emailCh) {
+              try {
+                const cfg = ChannelConfigSchema.parse(
+                  JSON.parse(decryptSecret(emailCh.configEnc, secretKey)),
+                );
+                if (cfg.type === 'email') {
+                  await sendFn(
+                    { ...cfg, to: prefs.emailOverride },
+                    {
+                      alertId: alert.id,
+                      kind: 'firing',
+                      severity: alert.severity,
+                      title: `[Eskalasi On-Call Step ${nextStepIndex + 1}] ${alert.title}`,
+                      body: `Anda sedang on-call pada jadwal ${sched.name}.`,
+                    },
+                  );
+                  await db.insert(notificationLog).values({
+                    alertId: alert.id,
+                    channelId: emailCh.id,
+                    kind: 'firing',
+                    status: 'sent',
+                    escalationStep: nextStepIndex + 1,
+                  });
+                  notified = true;
+                }
+              } catch (err) {
+                await db.insert(notificationLog).values({
+                  alertId: alert.id,
+                  channelId: emailCh.id,
+                  kind: 'firing',
+                  status: 'failed',
+                  escalationStep: nextStepIndex + 1,
+                  error: err instanceof Error ? err.message : String(err),
+                });
+              }
+            }
           }
         }
       }

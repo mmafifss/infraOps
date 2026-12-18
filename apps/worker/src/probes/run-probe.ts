@@ -1,7 +1,10 @@
 import { spawn } from 'node:child_process';
+import dns from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 import tls from 'node:tls';
-import { validateProbeTarget } from '@infraops/shared';
+import { isBlockedIp, validateProbeTarget } from '@infraops/shared';
 
 export interface ProbeResult {
   status: 'up' | 'down';
@@ -40,6 +43,72 @@ function matchesExpectedStatus(code: number, spec: string): boolean {
   return false;
 }
 
+function safeHttpGet(
+  targetUrl: string,
+  timeoutMs: number,
+  allowPrivateTargets: boolean,
+): Promise<{ status: number; location: string | null; bodyText: string }> {
+  const parsed = new URL(targetUrl);
+  const client = parsed.protocol === 'https:' ? https : http;
+  const safeLookup: typeof dns.lookup = ((hostname: string, options: unknown, cb: unknown) => {
+    const callback = (typeof options === 'function' ? options : cb) as (
+      err: NodeJS.ErrnoException | null,
+      address: string | dns.LookupAddress[],
+      family?: number,
+    ) => void;
+    const opts = (typeof options === 'object' && options !== null ? options : {}) as dns.LookupOptions;
+    dns.lookup(hostname, opts, (err, address, family) => {
+      if (err) return callback(err, '');
+      const addrs = Array.isArray(address) ? address.map((a) => a.address) : [address];
+      for (const ip of addrs) {
+        if (isBlockedIp(ip, allowPrivateTargets)) {
+          return callback(new Error(`SSRF blocked IP: ${ip}`), '');
+        }
+      }
+      return callback(null, address, family);
+    });
+  }) as typeof dns.lookup;
+
+  return new Promise((resolve, reject) => {
+    const req = client.request(
+      parsed,
+      { method: 'GET', timeout: timeoutMs, lookup: safeLookup },
+      (res) => {
+        const chunks: Buffer[] = [];
+        let total = 0;
+        const limit = 64 * 1024;
+        res.on('data', (chunk: Buffer) => {
+          if (total < limit) {
+            const slice = chunk.subarray(0, limit - total);
+            chunks.push(slice);
+            total += slice.length;
+          }
+          if (total >= limit) {
+            res.destroy();
+          }
+        });
+        res.on('end', () => {
+          resolve({
+            status: res.statusCode ?? 0,
+            location: typeof res.headers.location === 'string' ? res.headers.location : null,
+            bodyText: Buffer.concat(chunks).toString('utf8'),
+          });
+        });
+        res.on('close', () => {
+          resolve({
+            status: res.statusCode ?? 0,
+            location: typeof res.headers.location === 'string' ? res.headers.location : null,
+            bodyText: Buffer.concat(chunks).toString('utf8'),
+          });
+        });
+      },
+    );
+    req.on('timeout', () => req.destroy(new Error('HTTP probe timeout')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 async function runHttpProbe(cfg: ProbeConfig): Promise<ProbeResult> {
   const timeoutMs = Math.min(30_000, Math.max(500, cfg.timeoutMs));
   const started = Date.now();
@@ -48,14 +117,10 @@ async function runHttpProbe(cfg: ProbeConfig): Promise<ProbeResult> {
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
     await validateProbeTarget(currentUrl, 'http', cfg.allowPrivateTargets);
-    const res = await fetch(currentUrl, {
-      method: 'GET',
-      redirect: 'manual',
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const res = await safeHttpGet(currentUrl, timeoutMs, cfg.allowPrivateTargets);
 
     if (res.status >= 300 && res.status < 400) {
-      const loc = res.headers.get('location');
+      const loc = res.location;
       if (!loc) {
         return {
           status: 'down',
@@ -76,23 +141,7 @@ async function runHttpProbe(cfg: ProbeConfig): Promise<ProbeResult> {
       continue;
     }
 
-    // Read up to 64 KB body
-    let bodyText = '';
-    if (res.body) {
-      const reader = res.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let total = 0;
-      const limit = 64 * 1024;
-      while (total < limit) {
-        const { done, value } = await reader.read();
-        if (done || !value) break;
-        const slice = value.subarray(0, limit - total);
-        chunks.push(slice);
-        total += slice.length;
-      }
-      await reader.cancel().catch(() => undefined);
-      bodyText = Buffer.concat(chunks).toString('utf8');
-    }
+    const bodyText = res.bodyText;
 
     const latencyMs = Date.now() - started;
     const expected = cfg.expectedStatus ?? '200-399';

@@ -305,6 +305,13 @@ export function registerRunbookRoutes(
     async (request) => {
       const { id } = IdParamSchema.parse(request.params);
       await db.delete(contacts).where(eq(contacts.id, id));
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'contact.delete',
+        entityType: 'contact',
+        entityId: id,
+        ip: request.ip,
+      });
       return { ok: true };
     },
   );

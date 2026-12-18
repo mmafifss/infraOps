@@ -27,8 +27,11 @@ import {
 } from '@infraops/db';
 import {
   computeServiceStateFromComponents,
+  decryptSecret,
   encryptSecret,
+  ProxmoxAdapter,
   redactConfigSecrets,
+  VMwareAdapter,
   whoIsOnCall,
   type ComponentState,
 } from '@infraops/shared';
@@ -201,6 +204,14 @@ export function registerPlatformRoutes(
           criticality: body.criticality,
         })
         .returning();
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'service.component_add',
+        entityType: 'service',
+        entityId: id,
+        diff: body,
+        ip: request.ip,
+      });
       return reply.status(201).send({ data: created });
     },
   );
@@ -226,6 +237,14 @@ export function registerPlatformRoutes(
         .insert(serviceDependencies)
         .values({ serviceId: id, dependsOnServiceId })
         .onConflictDoNothing();
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'service.dependency_add',
+        entityType: 'service',
+        entityId: id,
+        diff: { dependsOnServiceId },
+        ip: request.ip,
+      });
       return reply.status(201).send({ ok: true });
     },
   );
@@ -329,7 +348,82 @@ export function registerPlatformRoutes(
         );
       }
 
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'oncall_schedule.create',
+        entityType: 'oncall_schedule',
+        entityId: created?.id,
+        diff: { name: body.name, rotationType: body.rotationType },
+        ip: request.ip,
+      });
+
       return reply.status(201).send({ data: created });
+    },
+  );
+
+  app.post(
+    '/api/v1/oncall/overrides',
+    {
+      preHandler: [auth.requireRole('admin', 'operator')],
+      schema: {
+        tags: ['On-call'],
+        summary: 'Tambah override jadwal on-call',
+        body: z.object({
+          scheduleId: z.string().uuid(),
+          userId: z.string().uuid(),
+          startsAt: z.string().datetime(),
+          endsAt: z.string().datetime(),
+          reason: z.string().max(300).optional(),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const body = request.body as {
+        scheduleId: string;
+        userId: string;
+        startsAt: string;
+        endsAt: string;
+        reason?: string;
+      };
+      const [created] = await db
+        .insert(oncallOverrides)
+        .values({
+          scheduleId: body.scheduleId,
+          userId: body.userId,
+          startsAt: new Date(body.startsAt),
+          endsAt: new Date(body.endsAt),
+          reason: body.reason ?? null,
+        })
+        .returning();
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'oncall_override.create',
+        entityType: 'oncall_override',
+        entityId: created?.id,
+        diff: body,
+        ip: request.ip,
+      });
+      return reply.status(201).send({ data: created });
+    },
+  );
+
+  app.delete(
+    '/api/v1/oncall/overrides/:id',
+    {
+      preHandler: [auth.requireRole('admin', 'operator')],
+      schema: { tags: ['On-call'], summary: 'Hapus override jadwal on-call', params: IdParamSchema },
+    },
+    async (request) => {
+      const { id } = IdParamSchema.parse(request.params);
+      await db.delete(oncallOverrides).where(eq(oncallOverrides.id, id));
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'oncall_override.delete',
+        entityType: 'oncall_override',
+        entityId: id,
+        ip: request.ip,
+      });
+      return { ok: true };
     },
   );
 
@@ -342,12 +436,73 @@ export function registerPlatformRoutes(
     async () => {
       const pols = await db.select().from(escalationPolicies);
       const steps = await db.select().from(escalationSteps);
-      return {
-        data: pols.map((p) => ({
-          ...p,
-          steps: steps.filter((s) => s.policyId === p.id),
-        })),
+        return {
+          data: pols.map((p) => ({
+            ...p,
+            steps: steps.filter((s) => s.policyId === p.id),
+          })),
+        };
+      },
+  );
+
+  app.post(
+    '/api/v1/escalation-policies',
+    {
+      preHandler: [auth.requireRole('admin')],
+      schema: {
+        tags: ['On-call'],
+        summary: 'Buat escalation policy',
+        body: z.object({
+          name: z.string().trim().min(1).max(120),
+          isDefault: z.boolean().default(false),
+          steps: z
+            .array(
+              z.object({
+                stepOrder: z.number().int().min(1),
+                delayMinutes: z.number().int().min(1).max(1440),
+                targetType: z.enum(['schedule', 'user', 'channel']),
+                targetId: z.string().uuid(),
+              }),
+            )
+            .min(1),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const body = request.body as {
+        name: string;
+        isDefault: boolean;
+        steps: Array<{
+          stepOrder: number;
+          delayMinutes: number;
+          targetType: 'schedule' | 'user' | 'channel';
+          targetId: string;
+        }>;
       };
+      const [created] = await db
+        .insert(escalationPolicies)
+        .values({ name: body.name, isDefault: body.isDefault })
+        .returning();
+      if (created) {
+        await db.insert(escalationSteps).values(
+          body.steps.map((s) => ({
+            policyId: created.id,
+            stepOrder: s.stepOrder,
+            delayMinutes: s.delayMinutes,
+            targetType: s.targetType,
+            targetId: s.targetId,
+          })),
+        );
+      }
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'escalation_policy.create',
+        entityType: 'escalation_policy',
+        entityId: created?.id,
+        diff: { name: body.name, steps: body.steps.length },
+        ip: request.ip,
+      });
+      return reply.status(201).send({ data: created });
     },
   );
 
@@ -409,6 +564,14 @@ export function registerPlatformRoutes(
           publishedBy: request.auth?.user?.id ?? null,
         })
         .returning();
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'status_update.publish',
+        entityType: 'status_update',
+        entityId: created?.id,
+        diff: { kind: body.kind, serviceId: body.serviceId },
+        ip: request.ip,
+      });
       return reply.status(201).send({ data: created });
     },
   );
@@ -472,7 +635,48 @@ export function registerPlatformRoutes(
           sshHost: networkDevices.sshHost,
           sshPort: networkDevices.sshPort,
         });
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'network_device.create',
+        entityType: 'network_device',
+        entityId: body.assetId,
+        diff: { vendor: body.vendor, sshHost: body.sshHost },
+        ip: request.ip,
+      });
       return reply.status(201).send({ data: created });
+    },
+  );
+
+  app.post(
+    '/api/v1/network-devices/:id/backup',
+    {
+      preHandler: [auth.requireRole('admin', 'operator')],
+      schema: {
+        tags: ['Network Config'],
+        summary: 'Picu backup konfigurasi SSH perangkat jaringan secara manual',
+        params: IdParamSchema,
+      },
+    },
+    async (request) => {
+      const { id: assetId } = IdParamSchema.parse(request.params);
+      const [dev] = await db
+        .select({ assetId: networkDevices.assetId })
+        .from(networkDevices)
+        .where(eq(networkDevices.assetId, assetId))
+        .limit(1);
+      if (!dev) throw new AppError(404, 'NOT_FOUND', 'Network device tidak ditemukan');
+
+      await db.execute(
+        sql`SELECT pg_notify('infraops_jobs', ${JSON.stringify({ job: 'network_backup', assetId })})`,
+      );
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'network_device.backup_trigger',
+        entityType: 'network_device',
+        entityId: assetId,
+        ip: request.ip,
+      });
+      return { ok: true, queued: true };
     },
   );
 
@@ -557,10 +761,24 @@ export function registerPlatformRoutes(
 
       if (action === 'ignore') {
         await db.update(discoveredHosts).set({ state: 'ignored' }).where(eq(discoveredHosts.id, id));
+        await audit(db, {
+          actorUserId: request.auth?.user?.id,
+          action: 'discovery_host.ignore',
+          entityType: 'discovered_host',
+          entityId: id,
+          ip: request.ip,
+        });
         return { ok: true };
       }
       if (action === 'mark_known') {
         await db.update(discoveredHosts).set({ state: 'known' }).where(eq(discoveredHosts.id, id));
+        await audit(db, {
+          actorUserId: request.auth?.user?.id,
+          action: 'discovery_host.mark_known',
+          entityType: 'discovered_host',
+          entityId: id,
+          ip: request.ip,
+        });
         return { ok: true };
       }
 
@@ -596,7 +814,96 @@ export function registerPlatformRoutes(
           .where(eq(discoveredHosts.id, id));
       }
 
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'discovery_host.register_asset',
+        entityType: 'discovered_host',
+        entityId: id,
+        diff: { assetId: newAsset?.id },
+        ip: request.ip,
+      });
+
       return { data: newAsset };
+    },
+  );
+
+  app.get(
+    '/api/v1/discovery/scans',
+    {
+      preHandler: [auth.authenticate],
+      schema: { tags: ['Discovery'], summary: 'Daftar jadwal discovery scan' },
+    },
+    async () => {
+      const rows = await db.select().from(discoveryScans).orderBy(desc(discoveryScans.createdAt));
+      return { data: rows };
+    },
+  );
+
+  app.post(
+    '/api/v1/discovery/scans',
+    {
+      preHandler: [auth.requireRole('admin', 'operator')],
+      schema: {
+        tags: ['Discovery'],
+        summary: 'Tambah jadwal discovery scan untuk subnet',
+        body: z.object({
+          subnetId: z.string().uuid(),
+          scanType: z.enum(['ping_sweep', 'tcp_top100']).default('ping_sweep'),
+          scheduleCron: z.string().default('0 4 * * *'),
+          isActive: z.boolean().default(true),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const body = request.body as {
+        subnetId: string;
+        scanType: 'ping_sweep' | 'tcp_top100';
+        scheduleCron: string;
+        isActive: boolean;
+      };
+      const [created] = await db.insert(discoveryScans).values(body).returning();
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'discovery_scan.create',
+        entityType: 'discovery_scan',
+        entityId: created?.id,
+        diff: body,
+        ip: request.ip,
+      });
+      return reply.status(201).send({ data: created });
+    },
+  );
+
+  app.post(
+    '/api/v1/discovery/scans/:id/run',
+    {
+      preHandler: [auth.requireRole('admin', 'operator')],
+      schema: {
+        tags: ['Discovery'],
+        summary: 'Picu discovery scan nmap secara manual',
+        params: IdParamSchema,
+      },
+    },
+    async (request) => {
+      const { id } = IdParamSchema.parse(request.params);
+      const [scan] = await db
+        .select()
+        .from(discoveryScans)
+        .where(eq(discoveryScans.id, id))
+        .limit(1);
+      if (!scan) throw new AppError(404, 'NOT_FOUND', 'Discovery scan tidak ditemukan');
+
+      await db.execute(
+        sql`SELECT pg_notify('infraops_jobs', ${JSON.stringify({ job: 'discovery_scan', scanId: id })})`,
+      );
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'discovery_scan.run_trigger',
+        entityType: 'discovery_scan',
+        entityId: id,
+        ip: request.ip,
+      });
+      return { ok: true, queued: true };
     },
   );
 
@@ -649,7 +956,77 @@ export function registerPlatformRoutes(
           name: integrations.name,
           baseUrl: integrations.baseUrl,
         });
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'integration.create',
+        entityType: 'integration',
+        entityId: created?.id,
+        diff: { type: body.type, name: body.name, baseUrl: body.baseUrl },
+        ip: request.ip,
+      });
       return reply.status(201).send({ data: created });
+    },
+  );
+
+  app.post(
+    '/api/v1/integrations/:id/test',
+    {
+      preHandler: [auth.requireRole('admin')],
+      schema: { tags: ['Integrations'], summary: 'Uji koneksi integrasi Proxmox/VMware', params: IdParamSchema },
+    },
+    async (request) => {
+      const { id } = IdParamSchema.parse(request.params);
+      const [intRow] = await db
+        .select()
+        .from(integrations)
+        .where(eq(integrations.id, id))
+        .limit(1);
+      if (!intRow) throw new AppError(404, 'NOT_FOUND', 'Integration tidak ditemukan');
+
+      const cred = decryptSecret(intRow.credentialEnc, secretKey);
+      const adapter =
+        intRow.type === 'proxmox'
+          ? new ProxmoxAdapter(intRow.baseUrl, cred)
+          : new VMwareAdapter(intRow.baseUrl, cred);
+      const vms = await adapter.listVMs();
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'integration.test',
+        entityType: 'integration',
+        entityId: id,
+        diff: { ok: true, vmCount: vms.length },
+        ip: request.ip,
+      });
+      return { ok: true, vmCount: vms.length };
+    },
+  );
+
+  app.post(
+    '/api/v1/integrations/:id/sync',
+    {
+      preHandler: [auth.requireRole('admin', 'operator')],
+      schema: { tags: ['Integrations'], summary: 'Picu sinkronisasi integrasi sekarang', params: IdParamSchema },
+    },
+    async (request) => {
+      const { id } = IdParamSchema.parse(request.params);
+      const [intRow] = await db
+        .select({ id: integrations.id })
+        .from(integrations)
+        .where(eq(integrations.id, id))
+        .limit(1);
+      if (!intRow) throw new AppError(404, 'NOT_FOUND', 'Integration tidak ditemukan');
+
+      await db.execute(
+        sql`SELECT pg_notify('infraops_jobs', ${JSON.stringify({ job: 'integration_sync', integrationId: id })})`,
+      );
+      await audit(db, {
+        actorUserId: request.auth?.user?.id,
+        action: 'integration.sync_trigger',
+        entityType: 'integration',
+        entityId: id,
+        ip: request.ip,
+      });
+      return { ok: true, queued: true };
     },
   );
 

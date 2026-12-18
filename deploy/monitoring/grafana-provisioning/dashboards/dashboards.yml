@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: InfraOps Hub
+    orgId: 1
+    folder: InfraOps
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

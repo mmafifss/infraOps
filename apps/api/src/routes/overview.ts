@@ -1,7 +1,16 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, desc, ilike, inArray, isNull, or, sql, type Database } from '@infraops/db';
-import { alerts, assets, ipAddresses, monitorDailyStats, monitors, runbooks } from '@infraops/db';
+import {
+  alerts,
+  assets,
+  documents,
+  glossaryTerms,
+  ipAddresses,
+  monitorDailyStats,
+  monitors,
+  runbooks,
+} from '@infraops/db';
 import type { createAuthMiddleware } from '../plugins/auth.js';
 
 const SearchQuerySchema = z.object({
@@ -139,12 +148,41 @@ export function registerOverviewRoutes(
         )
         .limit(8);
 
+      const matchedDocuments = await db
+        .select({
+          id: documents.id,
+          title: documents.title,
+          slug: documents.slug,
+          docType: documents.docType,
+        })
+        .from(documents)
+        .where(
+          and(
+            isNull(documents.deletedAt),
+            or(ilike(documents.title, `%${q}%`), ilike(documents.contentMarkdown, `%${q}%`)),
+          ),
+        )
+        .limit(5);
+
+      const matchedGlossary = await db
+        .select({
+          id: glossaryTerms.id,
+          term: glossaryTerms.term,
+          expansion: glossaryTerms.expansion,
+          definitionId: glossaryTerms.definitionId,
+        })
+        .from(glossaryTerms)
+        .where(or(ilike(glossaryTerms.term, `%${q}%`), ilike(glossaryTerms.definitionId, `%${q}%`)))
+        .limit(5);
+
       return {
         data: {
           assets: matchedAssets,
           ips: matchedIps,
           monitors: matchedMonitors,
           runbooks: matchedRunbooks,
+          documents: matchedDocuments,
+          glossary: matchedGlossary,
         },
       };
     },

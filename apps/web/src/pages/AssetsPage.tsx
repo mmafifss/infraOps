@@ -130,6 +130,28 @@ export function AssetsPage() {
     enabled: selected !== null && activeTab === 'runbooks',
   });
 
+  const deleteAssetMutation = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/v1/assets/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      pushToast('Aset dihapus', 'info');
+      setSelected(null);
+      qc.invalidateQueries({ queryKey: ['assets'] });
+    },
+    onError: (err) => pushToast(err instanceof ApiRequestError ? err.message : 'Gagal menghapus aset', 'error'),
+  });
+
+  const updateAssetStatusMutation = useMutation({
+    mutationFn: (vars: { id: string; status: string }) =>
+      apiFetch(`/api/v1/assets/${vars.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: vars.status }),
+      }),
+    onSuccess: () => {
+      pushToast('Status aset diperbarui', 'success');
+      qc.invalidateQueries({ queryKey: ['assets'] });
+    },
+  });
+
   const createMutation = useMutation({
     mutationFn: () =>
       apiFetch('/api/v1/assets', {
@@ -499,6 +521,30 @@ export function AssetsPage() {
                   <dt className="text-slate-400">Catatan</dt>
                   <dd className="mt-1 text-slate-300">{selected.notes ?? '—'}</dd>
                 </div>
+                {canEdit && (
+                  <div className="col-span-2 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
+                    <select
+                      value={selected.status}
+                      onChange={(e) => {
+                        updateAssetStatusMutation.mutate({ id: selected.id, status: e.target.value });
+                        setSelected({ ...selected, status: e.target.value });
+                      }}
+                      className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs"
+                    >
+                      <option value="active">active</option>
+                      <option value="maintenance">maintenance</option>
+                      <option value="spare">spare</option>
+                      <option value="retired">retired</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => deleteAssetMutation.mutate(selected.id)}
+                      className="rounded border border-rose-500/40 px-2.5 py-1 text-xs text-rose-300 hover:bg-rose-500/20"
+                    >
+                      Hapus Aset
+                    </button>
+                  </div>
+                )}
               </dl>
             )}
 

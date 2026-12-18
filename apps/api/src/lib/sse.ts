@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import { createPgClient } from '@infraops/db';
 import type { createAuthMiddleware } from '../plugins/auth.js';
 
 export interface SseBroker {
@@ -69,4 +70,27 @@ export function registerSseRoutes(
       });
     },
   );
+}
+
+export async function startPostgresEventListener(
+  connectionString: string,
+  broker: SseBroker,
+): Promise<{ close: () => Promise<void> }> {
+  const client = createPgClient(connectionString);
+  await client.connect();
+  await client.query('LISTEN infraops_events');
+  client.on('notification', (msg) => {
+    if (msg.channel !== 'infraops_events' || !msg.payload) return;
+    try {
+      const parsed = JSON.parse(msg.payload) as { event?: string; data?: unknown };
+      if (parsed.event) {
+        broker.publish(parsed.event, parsed.data ?? {});
+      }
+    } catch {
+      // ignore malformed notification payload
+    }
+  });
+  return {
+    close: () => client.end().catch(() => undefined),
+  };
 }

@@ -20,8 +20,8 @@ COPY apps ./apps
 RUN pnpm build
 
 FROM node:22-alpine AS runtime
-# iputils needed for ICMP ping probes in worker
-RUN apk add --no-cache iputils && \
+# iputils (ping), postgresql16-client (pg_dump), and nmap (discovery) needed by worker
+RUN apk add --no-cache iputils postgresql16-client nmap && \
     corepack enable && corepack prepare pnpm@9.15.9 --activate
 WORKDIR /app
 ENV NODE_ENV=production
