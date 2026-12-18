@@ -1,24 +1,29 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import Fastify from 'fastify';
-import { APP_NAME, parseEnv } from '@infraops/shared';
+import { createDb } from '@infraops/db';
+import { parseEnv } from '@infraops/shared';
+import { buildApp } from './app.js';
+import { seedInitialAdminAndSettings } from './lib/auth.js';
 
-export function buildApp() {
-  const app = Fastify({ logger: false });
-
-  app.get('/healthz', async () => {
-    return { status: 'ok', app: APP_NAME };
-  });
-
-  return app;
-}
+export { buildApp } from './app.js';
 
 const isMain =
   process.argv[1] !== undefined && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
 if (isMain) {
   const env = parseEnv();
-  const app = buildApp();
+  const { db, pool } = createDb(env.DATABASE_URL);
+  await seedInitialAdminAndSettings(db, env);
+  const { app } = await buildApp({ db, env });
+
+  const shutdown = async () => {
+    await app.close();
+    await pool.end();
+    process.exit(0);
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+
   app.listen({ port: env.PORT, host: '0.0.0.0' }).catch((err) => {
     console.error(err);
     process.exit(1);

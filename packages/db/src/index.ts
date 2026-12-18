@@ -3,7 +3,25 @@ import pg from 'pg';
 import * as schema from './schema/index.js';
 
 export * from './schema/index.js';
-export { eq, and, or, ilike, desc, asc, sql, inArray, isNull, isNotNull, lt, lte, gt, gte, ne } from 'drizzle-orm';
+export { migrate } from 'drizzle-orm/node-postgres/migrator';
+export {
+  eq,
+  and,
+  or,
+  ilike,
+  desc,
+  asc,
+  sql,
+  count,
+  inArray,
+  isNull,
+  isNotNull,
+  lt,
+  lte,
+  gt,
+  gte,
+  ne,
+} from 'drizzle-orm';
 
 export function createDb(connectionString: string) {
   const pool = new pg.Pool({ connectionString });
@@ -12,3 +30,4 @@ export function createDb(connectionString: string) {
 }
 
 export type Database = ReturnType<typeof createDb>['db'];
+export type DbPool = pg.Pool;

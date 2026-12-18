@@ -1,0 +1,191 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { eq } from '@infraops/db';
+import type { Database } from '@infraops/db';
+import { sessions, users } from '@infraops/db';
+import { generateRandomToken, sha256Hex } from '@infraops/shared';
+import { verifyPassword } from '../lib/auth.js';
+import { audit } from '../lib/audit.js';
+import { AppError } from '../lib/errors.js';
+import { SESSION_COOKIE_NAME, type createAuthMiddleware } from '../plugins/auth.js';
+
+const LoginBodySchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(1),
+});
+
+const MAX_FAILED_LOGINS = 5;
+const LOCKOUT_MINUTES = 15;
+const SESSION_TTL_DAYS = 7;
+
+export function registerAuthRoutes(
+  app: FastifyInstance,
+  db: Database,
+  authMiddleware: ReturnType<typeof createAuthMiddleware>,
+  isProd: boolean,
+) {
+  app.post(
+    '/api/v1/auth/login',
+    {
+      config: {
+        rateLimit: {
+          max: 20,
+          timeWindow: '1 minute',
+        },
+      },
+      schema: {
+        tags: ['Auth'],
+        summary: 'Login dengan email dan password',
+        body: LoginBodySchema,
+      },
+    },
+    async (request, reply) => {
+      const body = LoginBodySchema.parse(request.body);
+      const email = body.email.toLowerCase();
+
+      const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+      if (!user || !user.isActive) {
+        throw new AppError(401, 'INVALID_CREDENTIALS', 'Email atau password salah');
+      }
+
+      const now = new Date();
+      if (user.lockedUntil && user.lockedUntil > now) {
+        throw new AppError(
+          423,
+          'ACCOUNT_LOCKED',
+          'Akun terkunci sementara karena terlalu banyak percobaan login gagal. Coba lagi nanti.',
+        );
+      }
+
+      const valid = await verifyPassword(user.passwordHash, body.password);
+      if (!valid) {
+        const nextFailed = user.failedLoginCount + 1;
+        const lockedUntil =
+          nextFailed >= MAX_FAILED_LOGINS
+            ? new Date(now.getTime() + LOCKOUT_MINUTES * 60_000)
+            : null;
+
+        await db
+          .update(users)
+          .set({
+            failedLoginCount: nextFailed,
+            lockedUntil,
+            updatedAt: now,
+          })
+          .where(eq(users.id, user.id));
+
+        await audit(db, {
+          actorUserId: user.id,
+          action: 'auth.login_failed',
+          entityType: 'user',
+          entityId: user.id,
+          diff: { failedLoginCount: nextFailed, locked: lockedUntil !== null },
+          ip: request.ip,
+        });
+
+        if (lockedUntil) {
+          throw new AppError(
+            423,
+            'ACCOUNT_LOCKED',
+            `Akun terkunci ${LOCKOUT_MINUTES} menit setelah ${MAX_FAILED_LOGINS} kali gagal login.`,
+          );
+        }
+        throw new AppError(401, 'INVALID_CREDENTIALS', 'Email atau password salah');
+      }
+
+      const rawSessionToken = generateRandomToken(32);
+      const csrfToken = generateRandomToken(24);
+      const expiresAt = new Date(now.getTime() + SESSION_TTL_DAYS * 86_400_000);
+
+      await db.insert(sessions).values({
+        userId: user.id,
+        tokenHash: sha256Hex(rawSessionToken),
+        csrfToken,
+        expiresAt,
+        ip: request.ip,
+        userAgent: request.headers['user-agent'] ?? null,
+      });
+
+      await db
+        .update(users)
+        .set({
+          failedLoginCount: 0,
+          lockedUntil: null,
+          lastLoginAt: now,
+          updatedAt: now,
+        })
+        .where(eq(users.id, user.id));
+
+      await audit(db, {
+        actorUserId: user.id,
+        action: 'auth.login',
+        entityType: 'user',
+        entityId: user.id,
+        ip: request.ip,
+      });
+
+      reply.setCookie(SESSION_COOKIE_NAME, rawSessionToken, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: isProd,
+        path: '/',
+        expires: expiresAt,
+      });
+
+      return {
+        user: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+        },
+        csrfToken,
+      };
+    },
+  );
+
+  app.post(
+    '/api/v1/auth/logout',
+    {
+      preHandler: [authMiddleware.authenticate],
+      schema: {
+        tags: ['Auth'],
+        summary: 'Logout dan hapus sesi saat ini',
+      },
+    },
+    async (request, reply) => {
+      const sessionToken = request.cookies?.[SESSION_COOKIE_NAME];
+      if (sessionToken) {
+        await db.delete(sessions).where(eq(sessions.tokenHash, sha256Hex(sessionToken)));
+      }
+      if (request.auth?.user) {
+        await audit(db, {
+          actorUserId: request.auth.user.id,
+          action: 'auth.logout',
+          entityType: 'user',
+          entityId: request.auth.user.id,
+          ip: request.ip,
+        });
+      }
+      reply.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+      return { ok: true };
+    },
+  );
+
+  app.get(
+    '/api/v1/auth/me',
+    {
+      preHandler: [authMiddleware.authenticate],
+      schema: {
+        tags: ['Auth'],
+        summary: 'Informasi user yang sedang login',
+      },
+    },
+    async (request) => {
+      return {
+        user: request.auth?.user ?? null,
+        csrfToken: request.auth?.csrfToken ?? null,
+      };
+    },
+  );
+}
