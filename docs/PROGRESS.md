@@ -29,13 +29,13 @@
 ## Fase 2 — Reliability
 - [x] T-201: `metric_samples` (partisi) + `POST /metrics/push` + threshold + `agent_silent`
 - [x] T-202: `agent/infraops-agent.sh` + README + unit systemd
-- [ ] T-203: UI Metrics di tab aset (grafik CPU/RAM/disk)
+- [x] T-203: UI Metrics di tab aset (grafik CPU/RAM/disk)
 - [x] T-204: Migrasi backup + `POST /webhooks/backup` (start/finish, 0 byte -> failed)
 - [x] T-205: Worker `backup-watch` (missed heartbeat + grace + timezone)
 - [x] T-206: Perhitungan Backup Health Score (E) + deteksi anomali ukuran
-- [ ] T-207: `restore_tests` CRUD + UI Backups
+- [x] T-207: `restore_tests` CRUD + UI Backups
 - [x] T-208: Migrasi `incidents, incident_events, runbooks, runbook_versions, contacts`
-- [ ] T-209: CRUD insiden + timeline + konversi dari alert + auto-resolve alert
-- [ ] T-210: Runbook editor Markdown + versi + FTS + kontak eskalasi
-- [ ] T-211: Dashboard MTTR/MTTD, frekuensi downtime, kategori terbanyak
-- [ ] T-212: Tab Incidents/Runbooks/Backups di halaman aset + runbook terkait di detail insiden
+- [x] T-209: CRUD insiden + timeline + konversi dari alert + auto-resolve alert
+- [x] T-210: Runbook editor Markdown + versi + FTS + kontak eskalasi
+- [x] T-211: Dashboard MTTR/MTTD, frekuensi downtime, kategori terbanyak
+- [x] T-212: Tab Incidents/Runbooks/Backups di halaman aset + runbook terkait di detail insiden

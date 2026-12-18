@@ -2,6 +2,16 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Download, Plus, QrCode, Upload } from 'lucide-react';
+import {
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { apiFetch, ApiRequestError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { DataTable, SlideOver, StatusBadge, useToast } from '../components/ui';
@@ -39,7 +49,10 @@ export function AssetsPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [selected, setSelected] = useState<AssetRow | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'ip' | 'qr'>('overview');
+  const [activeTab, setActiveTab] = useState<
+    'overview' | 'ip' | 'metrics' | 'backups' | 'incidents' | 'runbooks' | 'qr'
+  >('overview');
+  const [metricRange, setMetricRange] = useState<'24h' | '7d'>('24h');
 
   const [form, setForm] = useState({
     hostname: '',
@@ -74,6 +87,47 @@ export function AssetsPage() {
     queryFn: () =>
       apiFetch<{ data: IpRow[] }>(`/api/v1/ip-addresses?asset_id=${selected!.id}&page_size=50`),
     enabled: selected !== null && activeTab === 'ip',
+  });
+
+  const assetMetricsQuery = useQuery({
+    queryKey: ['asset-metrics', selected?.id, metricRange],
+    queryFn: () =>
+      apiFetch<{
+        data: Array<{
+          cpuPct: number;
+          ramPct: number;
+          diskPct: Record<string, number>;
+          sampledAt: string;
+        }>;
+      }>(`/api/v1/assets/${selected!.id}/metrics?range=${metricRange}`),
+    enabled: selected !== null && activeTab === 'metrics',
+  });
+
+  const assetBackupsQuery = useQuery({
+    queryKey: ['asset-backups', selected?.id],
+    queryFn: () =>
+      apiFetch<{ data: Array<{ id: string; jobName: string; healthScore: number }> }>(
+        `/api/v1/backup-jobs?asset_id=${selected!.id}`,
+      ),
+    enabled: selected !== null && activeTab === 'backups',
+  });
+
+  const assetIncidentsQuery = useQuery({
+    queryKey: ['asset-incidents', selected?.id],
+    queryFn: () =>
+      apiFetch<{ data: Array<{ id: string; number: number; title: string; status: string }> }>(
+        `/api/v1/incidents?asset_id=${selected!.id}`,
+      ),
+    enabled: selected !== null && activeTab === 'incidents',
+  });
+
+  const assetRunbooksQuery = useQuery({
+    queryKey: ['asset-runbooks', selected?.id],
+    queryFn: () =>
+      apiFetch<{ data: Array<{ id: string; title: string; category: string }> }>(
+        `/api/v1/runbooks?asset_id=${selected!.id}`,
+      ),
+    enabled: selected !== null && activeTab === 'runbooks',
   });
 
   const createMutation = useMutation({
@@ -384,19 +438,29 @@ export function AssetsPage() {
       >
         {selected && (
           <div className="space-y-4">
-            <div className="flex gap-2 border-b border-slate-800 pb-2 text-xs">
-              {(['overview', 'ip', 'qr'] as const).map((tab) => (
+            <div className="flex flex-wrap gap-1.5 border-b border-slate-800 pb-2 text-xs">
+              {(
+                [
+                  ['overview', 'Overview'],
+                  ['ip', 'IP'],
+                  ['metrics', 'Metrics'],
+                  ['backups', 'Backups'],
+                  ['incidents', 'Incidents'],
+                  ['runbooks', 'Runbooks'],
+                  ['qr', 'QR'],
+                ] as const
+              ).map(([tab, label]) => (
                 <button
                   key={tab}
                   type="button"
                   onClick={() => setActiveTab(tab)}
-                  className={`rounded-lg px-3 py-1.5 font-medium ${
+                  className={`rounded-lg px-2.5 py-1 font-medium ${
                     activeTab === tab
                       ? 'bg-sky-500/15 text-sky-300'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  {tab === 'overview' ? 'Overview' : tab === 'ip' ? 'IP Address' : 'QR Label'}
+                  {label}
                 </button>
               ))}
             </div>
@@ -455,6 +519,122 @@ export function AssetsPage() {
                         </span>
                       </div>
                       <StatusBadge status={ip.status} />
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {activeTab === 'metrics' && (
+              <div className="space-y-3 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-slate-300">CPU & RAM</span>
+                  <div className="flex gap-1">
+                    {(['24h', '7d'] as const).map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => setMetricRange(r)}
+                        className={`rounded px-2 py-0.5 font-mono ${
+                          metricRange === r ? 'bg-sky-600 text-white' : 'bg-slate-900 text-slate-400'
+                        }`}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {(assetMetricsQuery.data?.data ?? []).length === 0 ? (
+                  <p className="text-slate-400">Belum ada data metrik dari agen.</p>
+                ) : (
+                  <div className="h-56 w-full rounded-lg border border-slate-800 bg-slate-900/50 p-2">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart
+                        data={(assetMetricsQuery.data?.data ?? []).map((m) => ({
+                          time: new Date(m.sampledAt).toLocaleTimeString('id-ID', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          }),
+                          cpu: Math.round(m.cpuPct * 10) / 10,
+                          ram: Math.round(m.ramPct * 10) / 10,
+                        }))}
+                      >
+                        <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" />
+                        <XAxis dataKey="time" tick={{ fontSize: 10, fill: '#94a3b8' }} />
+                        <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#94a3b8' }} width={32} />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: '#020617',
+                            borderColor: '#1e293b',
+                            fontSize: 11,
+                          }}
+                        />
+                        <Legend wrapperStyle={{ fontSize: 11 }} />
+                        <Line type="monotone" dataKey="cpu" name="CPU %" stroke="#38bdf8" dot={false} />
+                        <Line type="monotone" dataKey="ram" name="RAM %" stroke="#34d399" dot={false} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'backups' && (
+              <div className="space-y-2 text-xs">
+                {(assetBackupsQuery.data?.data ?? []).length === 0 ? (
+                  <p className="text-slate-400">Belum ada backup job untuk aset ini.</p>
+                ) : (
+                  (assetBackupsQuery.data?.data ?? []).map((b) => (
+                    <div
+                      key={b.id}
+                      className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+                    >
+                      <span className="font-medium">{b.jobName}</span>
+                      <StatusBadge
+                        status={b.healthScore >= 80 ? 'up' : 'warning'}
+                        label={`Skor ${b.healthScore}`}
+                      />
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {activeTab === 'incidents' && (
+              <div className="space-y-2 text-xs">
+                {(assetIncidentsQuery.data?.data ?? []).length === 0 ? (
+                  <p className="text-slate-400">Belum ada insiden tercatat untuk aset ini.</p>
+                ) : (
+                  (assetIncidentsQuery.data?.data ?? []).map((inc) => (
+                    <div
+                      key={inc.id}
+                      className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+                    >
+                      <span>
+                        <span className="font-mono text-sky-300 mr-2">
+                          INC-{String(inc.number).padStart(4, '0')}
+                        </span>
+                        {inc.title}
+                      </span>
+                      <StatusBadge status={inc.status === 'resolved' ? 'resolved' : 'firing'} label={inc.status} />
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {activeTab === 'runbooks' && (
+              <div className="space-y-2 text-xs">
+                {(assetRunbooksQuery.data?.data ?? []).length === 0 ? (
+                  <p className="text-slate-400">Belum ada runbook terkait aset ini.</p>
+                ) : (
+                  (assetRunbooksQuery.data?.data ?? []).map((rb) => (
+                    <div
+                      key={rb.id}
+                      className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+                    >
+                      <span className="font-medium">{rb.title}</span>
+                      <span className="text-slate-400">{rb.category}</span>
                     </div>
                   ))
                 )}

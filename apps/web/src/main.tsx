@@ -13,7 +13,10 @@ import { IpamPage } from './pages/IpamPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { MonitorsPage } from './pages/MonitorsPage';
 import { AlertsPage } from './pages/AlertsPage';
+import { BackupsPage } from './pages/BackupsPage';
+import { IncidentsPage } from './pages/IncidentsPage';
 import { MaintenancePage } from './pages/MaintenancePage';
+import { RunbooksPage } from './pages/RunbooksPage';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -62,6 +65,9 @@ export function App() {
                 <Route path="ipam" element={<IpamPage />} />
                 <Route path="monitors" element={<MonitorsPage />} />
                 <Route path="alerts" element={<AlertsPage />} />
+                <Route path="backups" element={<BackupsPage />} />
+                <Route path="incidents" element={<IncidentsPage />} />
+                <Route path="runbooks" element={<RunbooksPage />} />
                 <Route path="maintenance" element={<MaintenancePage />} />
                 <Route path="settings" element={<SettingsPage />} />
               </Route>

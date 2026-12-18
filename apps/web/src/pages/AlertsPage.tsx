@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, Check, CheckCheck, Send } from 'lucide-react';
+import { Bell, Check, CheckCheck, Flame, Send } from 'lucide-react';
 import { apiFetch, ApiRequestError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { EmptyState, ErrorState, LoadingSkeleton, StatusBadge, useToast } from '../components/ui';
@@ -27,6 +28,7 @@ export function AlertsPage() {
   const { user } = useAuth();
   const { pushToast } = useToast();
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const canEdit = user?.role === 'admin' || user?.role === 'operator';
   const isAdmin = user?.role === 'admin';
 
@@ -63,6 +65,22 @@ export function AlertsPage() {
     onSuccess: () => {
       pushToast('Alert ditandai resolved', 'success');
       qc.invalidateQueries({ queryKey: ['alerts'] });
+    },
+  });
+
+  const createIncidentMutation = useMutation({
+    mutationFn: (alert: AlertRow) =>
+      apiFetch('/api/v1/incidents', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: alert.title,
+          category: alert.source,
+          sourceAlertId: alert.id,
+        }),
+      }),
+    onSuccess: () => {
+      pushToast('Insiden dibuat dari alert', 'success');
+      navigate('/incidents');
     },
   });
 
@@ -163,6 +181,13 @@ export function AlertsPage() {
                     className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 px-2.5 py-1 text-emerald-200 hover:bg-emerald-500/20"
                   >
                     <CheckCheck className="h-3.5 w-3.5" /> Resolve
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => createIncidentMutation.mutate(a)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 px-2.5 py-1 text-sky-200 hover:bg-sky-500/20"
+                  >
+                    <Flame className="h-3.5 w-3.5" /> Buat Insiden
                   </button>
                 </div>
               )}

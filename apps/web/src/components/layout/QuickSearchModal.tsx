@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, Boxes, Network, Search } from 'lucide-react';
+import { Activity, BookOpen, Boxes, Network, Search } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 
 interface SearchResponse {
@@ -9,6 +9,7 @@ interface SearchResponse {
     assets: Array<{ id: string; hostname: string; assetTag: string; type: string }>;
     ips: Array<{ id: string; ipAddress: string }>;
     monitors: Array<{ id: string; name: string; target: string; currentState: string }>;
+    runbooks: Array<{ id: string; title: string; category: string }>;
   };
 }
 
@@ -104,6 +105,20 @@ export function QuickSearchModal({
                     <span>{m.name}</span>
                   </span>
                   <span className="font-mono text-slate-400">{m.target}</span>
+                </button>
+              ))}
+              {(searchQuery.data?.data.runbooks ?? []).map((rb) => (
+                <button
+                  key={rb.id}
+                  type="button"
+                  onClick={() => jump('/runbooks')}
+                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 hover:bg-slate-900 text-left"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <BookOpen className="h-3.5 w-3.5 text-purple-400" />
+                    <span>{rb.title}</span>
+                  </span>
+                  <span className="text-slate-400">{rb.category}</span>
                 </button>
               ))}
             </>
