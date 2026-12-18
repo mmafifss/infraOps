@@ -7,7 +7,7 @@
 - [x] T-004: Auth (cookie + CSRF, Argon2id, rate-limit & lockout, seed admin)
 - [x] T-005: RBAC middleware (`requireRole`) + helper `audit()`
 - [x] T-006: Manajemen user, Settings dasar, API token CRUD
-- [ ] T-007: Web shell (dark theme, sidebar, topbar, login, komponen UI, `/dev/components`)
+- [x] T-007: Web shell (dark theme, sidebar, topbar, login, komponen UI, `/dev/components`)
 - [x] T-008: OpenAPI `/api/docs`, format error & pagination seragam, SSE dasar
 
 ## Fase 1 — MVP Core
