@@ -15,13 +15,13 @@
 - [x] T-102: Subnets + IP addresses CRUD, validasi IP ∈ CIDR, utilisasi
 - [x] T-103: UI Assets & IPAM
 - [x] T-104: Import CSV aset & IP (dry-run + template)
-- [ ] T-105: Migrasi monitoring + partisi 7 hari ke depan
-- [ ] T-106: Worker scheduler (`SKIP LOCKED`) + probe `http/tcp/ping` + SSRF protection
-- [ ] T-107: Probe `ssl`
-- [ ] T-108: State machine monitor (`failure_threshold` / `recovery_threshold`)
-- [ ] T-109: Migrasi alerts + alert engine (fingerprint, dedup, ack, resolve, reminder, suppress)
-- [ ] T-110: Notification channels (Telegram, Discord, Email SMTP, Generic Webhook) + test send + retry
+- [x] T-105: Migrasi monitoring + partisi 7 hari ke depan
+- [x] T-106: Worker scheduler (`SKIP LOCKED`) + probe `http/tcp/ping` + SSRF protection
+- [x] T-107: Probe `ssl`
+- [x] T-108: State machine monitor (`failure_threshold` / `recovery_threshold`)
+- [x] T-109: Migrasi alerts + alert engine (fingerprint, dedup, ack, resolve, reminder, suppress)
+- [x] T-110: Notification channels (Telegram, Discord, Email SMTP, Generic Webhook) + test send + retry
 - [ ] T-111: UI Monitors, Alerts, Maintenance Windows
 - [ ] T-112: Dashboard Overview (KPI, banner, SSE)
-- [ ] T-113: Job rollup harian + prune partisi
+- [x] T-113: Job rollup harian + prune partisi
 - [ ] T-114: Quick search `Ctrl+K`

@@ -3,6 +3,7 @@ import pg from 'pg';
 import * as schema from './schema/index.js';
 
 export * from './schema/index.js';
+export * from './partitions.js';
 export { migrate } from 'drizzle-orm/node-postgres/migrator';
 export {
   eq,

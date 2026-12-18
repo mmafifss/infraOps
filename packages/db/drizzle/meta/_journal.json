@@ -15,6 +15,13 @@
       "when": 1797603598173,
       "tag": "0001_magenta_exiles",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797603814455,
+      "tag": "0002_outstanding_white_tiger",
+      "breakpoints": true
     }
   ]
 }
