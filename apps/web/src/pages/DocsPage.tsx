@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, ApiRequestError, getCsrfToken } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { LoadingSkeleton, StatusBadge, useToast } from '../components/ui';
+import { LoadingSkeleton, Modal, StatusBadge, useToast } from '../components/ui';
 
 interface SpaceRow {
   id: string;
@@ -359,63 +359,88 @@ export function DocsPage() {
       </aside>
 
       <section className="lg:col-span-3 space-y-4">
-        {showCreate && canEdit && (
-          <form
-            onSubmit={handleCreate}
-            className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 grid grid-cols-1 gap-2 sm:grid-cols-5 text-xs"
-          >
-            <input
-              required
-              placeholder="Judul Dokumen *"
-              value={createForm.title}
-              onChange={(e) => setCreateForm({ ...createForm, title: e.target.value })}
-              className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5"
-            />
-            <select
-              value={createForm.spaceId}
-              onChange={(e) => setCreateForm({ ...createForm, spaceId: e.target.value })}
-              className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5"
-            >
-              <option value="">-- Space Default --</option>
-              {(spacesQuery.data?.data ?? []).map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={createForm.docType}
-              onChange={(e) => setCreateForm({ ...createForm, docType: e.target.value })}
-              className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5"
-            >
-              <option value="runbook">runbook</option>
-              <option value="sop">sop</option>
-              <option value="topology">topology</option>
-              <option value="howto">howto</option>
-              <option value="vendor">vendor</option>
-              <option value="postmortem">postmortem</option>
-              <option value="general">general</option>
-            </select>
-            <select
-              value={createForm.templateId}
-              onChange={(e) => setCreateForm({ ...createForm, templateId: e.target.value })}
-              className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5"
-            >
-              <option value="">-- Tanpa Template --</option>
-              {(templatesQuery.data?.data ?? []).map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500"
-            >
-              <FilePlus2 className="h-3.5 w-3.5" /> Buat
-            </button>
+        <Modal
+          open={showCreate && canEdit}
+          onClose={() => setShowCreate(false)}
+          title="Buat Dokumen Baru"
+          subtitle="Pilih space, tipe dokumen, dan template bawaan jika diperlukan."
+        >
+          <form onSubmit={handleCreate} className="space-y-3 text-xs">
+            <div>
+              <label className="block text-slate-400 mb-1">Judul Dokumen *</label>
+              <input
+                required
+                placeholder="Contoh: Runbook Failover PostgreSQL"
+                value={createForm.title}
+                onChange={(e) => setCreateForm({ ...createForm, title: e.target.value })}
+                className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-slate-400 mb-1">Space</label>
+                <select
+                  value={createForm.spaceId}
+                  onChange={(e) => setCreateForm({ ...createForm, spaceId: e.target.value })}
+                  className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+                >
+                  <option value="">-- Space Default --</option>
+                  {(spacesQuery.data?.data ?? []).map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-slate-400 mb-1">Tipe Dokumen</label>
+                <select
+                  value={createForm.docType}
+                  onChange={(e) => setCreateForm({ ...createForm, docType: e.target.value })}
+                  className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+                >
+                  <option value="runbook">runbook</option>
+                  <option value="sop">sop</option>
+                  <option value="topology">topology</option>
+                  <option value="howto">howto</option>
+                  <option value="vendor">vendor</option>
+                  <option value="postmortem">postmortem</option>
+                  <option value="general">general</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="block text-slate-400 mb-1">Template (opsional)</label>
+              <select
+                value={createForm.templateId}
+                onChange={(e) => setCreateForm({ ...createForm, templateId: e.target.value })}
+                className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+              >
+                <option value="">-- Tanpa Template --</option>
+                {(templatesQuery.data?.data ?? []).map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowCreate(false)}
+                className="rounded-lg border border-slate-700 px-4 py-2 text-slate-300 hover:bg-slate-800"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-4 py-2 font-medium text-white hover:bg-sky-500"
+              >
+                <FilePlus2 className="h-3.5 w-3.5" /> Buat Dokumen
+              </button>
+            </div>
           </form>
-        )}
+        </Modal>
 
         {!doc ? (
           <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/30 p-10 text-center space-y-3 text-xs">

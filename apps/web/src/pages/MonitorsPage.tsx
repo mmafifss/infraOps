@@ -4,7 +4,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { Plus } from 'lucide-react';
 import { apiFetch, ApiRequestError } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { DataTable, SlideOver, StatusBadge, useToast } from '../components/ui';
+import { DataTable, Modal, SlideOver, StatusBadge, useToast } from '../components/ui';
 
 interface MonitorRow {
   id: string;
@@ -186,60 +186,85 @@ export function MonitorsPage() {
         )}
       </div>
 
-      {showCreate && canEdit && (
-        <form
-          onSubmit={handleCreate}
-          className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 grid grid-cols-1 gap-2 sm:grid-cols-6 text-xs"
-        >
-          <input
-            required
-            placeholder="Nama Monitor *"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          />
-          <select
-            value={form.type}
-            onChange={(e) =>
-              setForm({ ...form, type: e.target.value as 'http' | 'ping' | 'tcp' | 'ssl' })
-            }
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          >
-            <option value="http">HTTP(S)</option>
-            <option value="tcp">TCP</option>
-            <option value="ping">ICMP Ping</option>
-            <option value="ssl">SSL Cert</option>
-          </select>
-          <input
-            required
-            placeholder="Target (URL / Host / IP) *"
-            value={form.target}
-            onChange={(e) => setForm({ ...form, target: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono"
-          />
-          <input
-            type="number"
-            placeholder="Port (opsional)"
-            value={form.port}
-            onChange={(e) => setForm({ ...form, port: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono"
-          />
-          <input
-            type="number"
-            min={30}
-            placeholder="Interval (detik)"
-            value={form.intervalSeconds}
-            onChange={(e) => setForm({ ...form, intervalSeconds: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-sky-600 px-3 py-2 font-medium text-white hover:bg-sky-500"
-          >
-            Simpan
-          </button>
+      <Modal
+        open={showCreate && canEdit}
+        onClose={() => setShowCreate(false)}
+        title="Tambah Monitor Baru"
+        subtitle="Konfigurasikan probe HTTP(S), TCP, ICMP Ping, atau SSL."
+      >
+        <form onSubmit={handleCreate} className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
+          <div className="sm:col-span-2">
+            <label className="block text-slate-400 mb-1">Nama Monitor *</label>
+            <input
+              required
+              placeholder="API Gateway Prod"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Tipe Probe</label>
+            <select
+              value={form.type}
+              onChange={(e) =>
+                setForm({ ...form, type: e.target.value as 'http' | 'ping' | 'tcp' | 'ssl' })
+              }
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            >
+              <option value="http">HTTP(S)</option>
+              <option value="tcp">TCP</option>
+              <option value="ping">ICMP Ping</option>
+              <option value="ssl">SSL Cert</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Interval (detik)</label>
+            <input
+              type="number"
+              min={30}
+              value={form.intervalSeconds}
+              onChange={(e) => setForm({ ...form, intervalSeconds: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Target (URL / Host / IP) *</label>
+            <input
+              required
+              placeholder="https://example.com/healthz"
+              value={form.target}
+              onChange={(e) => setForm({ ...form, target: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Port (opsional)</label>
+            <input
+              type="number"
+              placeholder="443"
+              value={form.port}
+              onChange={(e) => setForm({ ...form, port: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono"
+            />
+          </div>
+          <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowCreate(false)}
+              className="rounded-lg border border-slate-700 px-4 py-2 text-slate-300 hover:bg-slate-800"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-sky-600 px-4 py-2 font-medium text-white hover:bg-sky-500"
+            >
+              Simpan Monitor
+            </button>
+          </div>
         </form>
-      )}
+      </Modal>
 
       <DataTable
         data={monitorsQuery.data?.data ?? []}

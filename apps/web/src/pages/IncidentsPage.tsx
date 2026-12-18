@@ -8,6 +8,7 @@ import {
   ErrorState,
   KpiCard,
   LoadingSkeleton,
+  Modal,
   SlideOver,
   StatusBadge,
   useToast,
@@ -213,44 +214,66 @@ export function IncidentsPage() {
         />
       </div>
 
-      {showCreate && canEdit && (
-        <form
-          onSubmit={handleCreate}
-          className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 grid grid-cols-1 gap-2 sm:grid-cols-4 text-xs"
-        >
-          <input
-            required
-            placeholder="Judul Insiden *"
-            value={form.title}
-            onChange={(e) => setForm({ ...form, title: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          />
-          <select
-            value={form.severity}
-            onChange={(e) =>
-              setForm({ ...form, severity: e.target.value as 'critical' | 'warning' | 'info' })
-            }
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          >
-            <option value="critical">critical</option>
-            <option value="warning">warning</option>
-            <option value="info">info</option>
-          </select>
-          <input
-            required
-            placeholder="Kategori (network/db/app)"
-            value={form.category}
-            onChange={(e) => setForm({ ...form, category: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-sky-600 px-3 py-2 font-medium text-white hover:bg-sky-500"
-          >
-            Simpan
-          </button>
+      <Modal
+        open={showCreate && canEdit}
+        onClose={() => setShowCreate(false)}
+        title="Buat Insiden Baru"
+        subtitle="Catat gangguan operasional untuk pelacakan MTTR/MTTD dan postmortem."
+      >
+        <form onSubmit={handleCreate} className="space-y-3 text-xs">
+          <div>
+            <label className="block text-slate-400 mb-1">Judul Insiden *</label>
+            <input
+              required
+              placeholder="Contoh: Latensi tinggi pada API Gateway"
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-slate-400 mb-1">Severity</label>
+              <select
+                value={form.severity}
+                onChange={(e) =>
+                  setForm({ ...form, severity: e.target.value as 'critical' | 'warning' | 'info' })
+                }
+                className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+              >
+                <option value="critical">critical</option>
+                <option value="warning">warning</option>
+                <option value="info">info</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-slate-400 mb-1">Kategori *</label>
+              <input
+                required
+                placeholder="network / db / app"
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowCreate(false)}
+              className="rounded-lg border border-slate-700 px-4 py-2 text-slate-300 hover:bg-slate-800"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-sky-600 px-4 py-2 font-medium text-white hover:bg-sky-500"
+            >
+              Simpan Insiden
+            </button>
+          </div>
         </form>
-      )}
+      </Modal>
 
       {listQuery.isLoading ? (
         <LoadingSkeleton rows={4} />

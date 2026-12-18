@@ -14,7 +14,7 @@ import {
 } from 'recharts';
 import { apiFetch, ApiRequestError } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { DataTable, SlideOver, StatusBadge, useToast } from '../components/ui';
+import { DataTable, Modal, SlideOver, StatusBadge, useToast } from '../components/ui';
 
 interface AssetRow {
   id: string;
@@ -281,10 +281,15 @@ export function AssetsPage() {
         )}
       </div>
 
-      {showImport && canEdit && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3 text-xs">
+      <Modal
+        open={showImport && canEdit}
+        onClose={() => setShowImport(false)}
+        title="Import Aset dari CSV"
+        subtitle="Validasi dry-run terlebih dahulu sebelum menyimpan ke database."
+      >
+        <div className="space-y-4 text-xs">
           <div className="flex items-center justify-between">
-            <span className="font-semibold">Import Aset dari CSV</span>
+            <span className="text-slate-400">Gunakan template resmi agar kolom sesuai.</span>
             <a
               href="/api/v1/assets/import/template"
               className="inline-flex items-center gap-1 text-sky-400 hover:underline"
@@ -322,7 +327,7 @@ export function AssetsPage() {
             )}
           </div>
           {dryRunResult && (
-            <div className="rounded-lg border border-slate-800 bg-slate-950 p-3 space-y-1">
+            <div className="rounded-lg border border-slate-800 bg-slate-900 p-3 space-y-1">
               <p>
                 Valid: <span className="text-emerald-400 font-mono">{dryRunResult.valid_count}</span>{' '}
                 • Invalid:{' '}
@@ -336,77 +341,109 @@ export function AssetsPage() {
             </div>
           )}
         </div>
-      )}
+      </Modal>
 
-      {showCreate && canEdit && (
-        <form
-          onSubmit={handleCreate}
-          className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 grid grid-cols-1 gap-3 sm:grid-cols-4 text-xs"
-        >
-          <input
-            required
-            placeholder="Hostname *"
-            value={form.hostname}
-            onChange={(e) => setForm({ ...form, hostname: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          />
-          <select
-            value={form.type}
-            onChange={(e) => setForm({ ...form, type: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          >
-            {['server', 'vm', 'router', 'switch', 'firewall', 'nas', 'workstation', 'printer', 'other'].map(
-              (t) => (
-                <option key={t} value={t}>
-                  {t}
+      <Modal
+        open={showCreate && canEdit}
+        onClose={() => setShowCreate(false)}
+        title="Tambah Aset Baru"
+        subtitle="Isi informasi aset untuk menghasilkan Asset Tag dan QR otomatis."
+      >
+        <form onSubmit={handleCreate} className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
+          <div>
+            <label className="block text-slate-400 mb-1">Hostname *</label>
+            <input
+              required
+              placeholder="prod-api-01"
+              value={form.hostname}
+              onChange={(e) => setForm({ ...form, hostname: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Tipe Aset</label>
+            <select
+              value={form.type}
+              onChange={(e) => setForm({ ...form, type: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            >
+              {['server', 'vm', 'router', 'switch', 'firewall', 'nas', 'workstation', 'printer', 'other'].map(
+                (t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ),
+              )}
+            </select>
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Status</label>
+            <select
+              value={form.status}
+              onChange={(e) => setForm({ ...form, status: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            >
+              {['active', 'maintenance', 'spare', 'retired'].map((s) => (
+                <option key={s} value={s}>
+                  {s}
                 </option>
-              ),
-            )}
-          </select>
-          <select
-            value={form.status}
-            onChange={(e) => setForm({ ...form, status: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          >
-            {['active', 'maintenance', 'spare', 'retired'].map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-          <input
-            placeholder="Lokasi (mis: Rack-A1)"
-            value={form.location}
-            onChange={(e) => setForm({ ...form, location: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          />
-          <input
-            placeholder="OS (mis: Ubuntu 24.04)"
-            value={form.os}
-            onChange={(e) => setForm({ ...form, os: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          />
-          <input
-            placeholder="Vendor"
-            value={form.vendor}
-            onChange={(e) => setForm({ ...form, vendor: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          />
-          <input
-            placeholder="Serial Number"
-            value={form.serialNumber}
-            onChange={(e) => setForm({ ...form, serialNumber: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          />
-          <button
-            type="submit"
-            disabled={createMutation.isPending}
-            className="rounded-lg bg-sky-600 px-3 py-2 font-medium text-white hover:bg-sky-500"
-          >
-            Simpan Aset
-          </button>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Lokasi</label>
+            <input
+              placeholder="mis: Rack-A1"
+              value={form.location}
+              onChange={(e) => setForm({ ...form, location: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Sistem Operasi</label>
+            <input
+              placeholder="mis: Ubuntu 24.04"
+              value={form.os}
+              onChange={(e) => setForm({ ...form, os: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Vendor</label>
+            <input
+              placeholder="mis: Dell / Proxmox"
+              value={form.vendor}
+              onChange={(e) => setForm({ ...form, vendor: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-slate-400 mb-1">Serial Number</label>
+            <input
+              placeholder="SN-..."
+              value={form.serialNumber}
+              onChange={(e) => setForm({ ...form, serialNumber: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            />
+          </div>
+          <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowCreate(false)}
+              className="rounded-lg border border-slate-700 px-4 py-2 text-slate-300 hover:bg-slate-800"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={createMutation.isPending}
+              className="rounded-lg bg-sky-600 px-4 py-2 font-medium text-white hover:bg-sky-500"
+            >
+              Simpan Aset
+            </button>
+          </div>
         </form>
-      )}
+      </Modal>
 
       <div className="flex flex-wrap gap-2 text-xs">
         <select

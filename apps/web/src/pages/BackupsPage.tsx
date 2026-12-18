@@ -9,6 +9,7 @@ import {
   ErrorState,
   KpiCard,
   LoadingSkeleton,
+  Modal,
   SlideOver,
   StatusBadge,
   useToast,
@@ -178,48 +179,69 @@ export function BackupsPage() {
         </div>
       </div>
 
-      {showCreate && canEdit && (
-        <form
-          onSubmit={handleCreate}
-          className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 grid grid-cols-1 gap-2 sm:grid-cols-5 text-xs"
-        >
-          <input
-            required
-            placeholder="Nama Job (mis: pg-prod-nightly) *"
-            value={form.jobName}
-            onChange={(e) => setForm({ ...form, jobName: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          />
-          <input
-            required
-            placeholder="Cron (0 2 * * *)"
-            value={form.expectedScheduleCron}
-            onChange={(e) => setForm({ ...form, expectedScheduleCron: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono"
-          />
-          <input
-            required
-            placeholder="Timezone"
-            value={form.timezone}
-            onChange={(e) => setForm({ ...form, timezone: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono"
-          />
-          <input
-            type="number"
-            min={1}
-            placeholder="Grace (menit)"
-            value={form.graceMinutes}
-            onChange={(e) => setForm({ ...form, graceMinutes: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-sky-600 px-3 py-2 font-medium text-white hover:bg-sky-500"
-          >
-            Simpan
-          </button>
+      <Modal
+        open={showCreate && canEdit}
+        onClose={() => setShowCreate(false)}
+        title="Tambah Backup Job"
+        subtitle="Tentukan jadwal cron dan batas grace period sebelum alert backup_missed."
+      >
+        <form onSubmit={handleCreate} className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
+          <div className="sm:col-span-2">
+            <label className="block text-slate-400 mb-1">Nama Job *</label>
+            <input
+              required
+              placeholder="pg-prod-nightly"
+              value={form.jobName}
+              onChange={(e) => setForm({ ...form, jobName: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Jadwal Cron *</label>
+            <input
+              required
+              placeholder="0 2 * * *"
+              value={form.expectedScheduleCron}
+              onChange={(e) => setForm({ ...form, expectedScheduleCron: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Timezone *</label>
+            <input
+              required
+              value={form.timezone}
+              onChange={(e) => setForm({ ...form, timezone: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-slate-400 mb-1">Grace Period (menit)</label>
+            <input
+              type="number"
+              min={1}
+              value={form.graceMinutes}
+              onChange={(e) => setForm({ ...form, graceMinutes: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono"
+            />
+          </div>
+          <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowCreate(false)}
+              className="rounded-lg border border-slate-700 px-4 py-2 text-slate-300 hover:bg-slate-800"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-sky-600 px-4 py-2 font-medium text-white hover:bg-sky-500"
+            >
+              Simpan Job
+            </button>
+          </div>
         </form>
-      )}
+      </Modal>
 
       {jobsQuery.isLoading ? (
         <LoadingSkeleton rows={4} />

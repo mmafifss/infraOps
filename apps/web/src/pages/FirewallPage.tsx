@@ -4,7 +4,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { Download, FileSearch, Plus, Shield } from 'lucide-react';
 import { apiFetch, ApiRequestError } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { DataTable, SlideOver, StatusBadge, useToast } from '../components/ui';
+import { DataTable, Modal, SlideOver, StatusBadge, useToast } from '../components/ui';
 
 interface FirewallRuleRow {
   id: string;
@@ -298,76 +298,104 @@ export function FirewallPage() {
         </form>
       )}
 
-      {showCreate && canEdit && (
-        <form
-          onSubmit={handleCreate}
-          className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 grid grid-cols-1 gap-2 sm:grid-cols-4 text-xs"
-        >
-          <select
-            required
-            value={form.assetId}
-            onChange={(e) => setForm({ ...form, assetId: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          >
-            <option value="">Pilih Aset *</option>
-            {(assetsQuery.data?.data ?? []).map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.hostname}
-              </option>
-            ))}
-          </select>
-          <input
-            required
-            placeholder="Nama Layanan (mis: HTTPS) *"
-            value={form.serviceName}
-            onChange={(e) => setForm({ ...form, serviceName: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          />
-          <input
-            required
-            type="number"
-            placeholder="Port *"
-            value={form.portStart}
-            onChange={(e) => setForm({ ...form, portStart: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono"
-          />
-          <input
-            required
-            placeholder="Sumber CIDR *"
-            value={form.sourceCidr}
-            onChange={(e) => setForm({ ...form, sourceCidr: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono"
-          />
-          <input
-            required
-            placeholder="Justifikasi *"
-            value={form.justification}
-            onChange={(e) => setForm({ ...form, justification: e.target.value })}
-            className="sm:col-span-2 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2"
-          />
-          <label className="flex items-center gap-2 px-2">
+      <Modal
+        open={showCreate && canEdit}
+        onClose={() => setShowCreate(false)}
+        title="Tambah Rule Firewall"
+        subtitle="Catat aturan firewall dan jadwal review untuk rule sementara."
+      >
+        <form onSubmit={handleCreate} className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
+          <div>
+            <label className="block text-slate-400 mb-1">Aset *</label>
+            <select
+              required
+              value={form.assetId}
+              onChange={(e) => setForm({ ...form, assetId: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            >
+              <option value="">Pilih Aset *</option>
+              {(assetsQuery.data?.data ?? []).map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.hostname}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Nama Layanan *</label>
+            <input
+              required
+              placeholder="mis: HTTPS"
+              value={form.serviceName}
+              onChange={(e) => setForm({ ...form, serviceName: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Port *</label>
+            <input
+              required
+              type="number"
+              placeholder="443"
+              value={form.portStart}
+              onChange={(e) => setForm({ ...form, portStart: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Sumber CIDR *</label>
+            <input
+              required
+              placeholder="10.10.0.0/16"
+              value={form.sourceCidr}
+              onChange={(e) => setForm({ ...form, sourceCidr: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-slate-400 mb-1">Justifikasi *</label>
+            <input
+              required
+              placeholder="Alasan pembukaan port"
+              value={form.justification}
+              onChange={(e) => setForm({ ...form, justification: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            />
+          </div>
+          <label className="flex items-center gap-2 px-1">
             <input
               type="checkbox"
               checked={form.isTemporary}
               onChange={(e) => setForm({ ...form, isTemporary: e.target.checked })}
             />
-            <span>Temporary</span>
+            <span>Rule Temporary</span>
           </label>
-          <input
-            type="datetime-local"
-            required={form.isTemporary}
-            value={form.reviewDueDate}
-            onChange={(e) => setForm({ ...form, reviewDueDate: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-sky-600 px-3 py-2 font-medium text-white hover:bg-sky-500"
-          >
-            Simpan Rule
-          </button>
+          <div>
+            <input
+              type="datetime-local"
+              required={form.isTemporary}
+              value={form.reviewDueDate}
+              onChange={(e) => setForm({ ...form, reviewDueDate: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono"
+            />
+          </div>
+          <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowCreate(false)}
+              className="rounded-lg border border-slate-700 px-4 py-2 text-slate-300 hover:bg-slate-800"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-sky-600 px-4 py-2 font-medium text-white hover:bg-sky-500"
+            >
+              Simpan Rule
+            </button>
+          </div>
         </form>
-      )}
+      </Modal>
 
       <DataTable
         data={rulesQuery.data?.data ?? []}

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookMarked, Download, Plus, Search } from 'lucide-react';
 import { apiFetch, ApiRequestError } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { LoadingSkeleton, StatusBadge, useToast } from '../components/ui';
+import { LoadingSkeleton, Modal, StatusBadge, useToast } from '../components/ui';
 
 interface GlossaryRow {
   id: string;
@@ -117,56 +117,85 @@ export function GlossaryPage() {
         </div>
       </div>
 
-      {showCreate && canEdit && (
-        <form
-          onSubmit={handleCreate}
-          className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 grid grid-cols-1 gap-2 sm:grid-cols-5 text-xs"
-        >
-          <input
-            required
-            placeholder="Istilah (mis: BGP) *"
-            value={form.term}
-            onChange={(e) => setForm({ ...form, term: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 font-mono"
-          />
-          <input
-            placeholder="Kepanjangan"
-            value={form.expansion}
-            onChange={(e) => setForm({ ...form, expansion: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5"
-          />
-          <select
-            value={form.category}
-            onChange={(e) => setForm({ ...form, category: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5"
-          >
-            {CATEGORIES.filter(Boolean).map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-          <input
-            required
-            placeholder="Definisi Bahasa Indonesia *"
-            value={form.definitionId}
-            onChange={(e) => setForm({ ...form, definitionId: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 sm:col-span-2"
-          />
-          <input
-            placeholder="Contoh penerapan"
-            value={form.example}
-            onChange={(e) => setForm({ ...form, example: e.target.value })}
-            className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-1.5 sm:col-span-4"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500"
-          >
-            Simpan Istilah
-          </button>
+      <Modal
+        open={showCreate && canEdit}
+        onClose={() => setShowCreate(false)}
+        title="Tambah Istilah Kamus"
+        subtitle="Istilah yang ditambahkan otomatis tersedia sebagai tooltip di dokumen."
+      >
+        <form onSubmit={handleCreate} className="space-y-3 text-xs">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-slate-400 mb-1">Istilah *</label>
+              <input
+                required
+                placeholder="mis: BGP"
+                value={form.term}
+                onChange={(e) => setForm({ ...form, term: e.target.value })}
+                className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-slate-400 mb-1">Kategori</label>
+              <select
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+              >
+                {CATEGORIES.filter(Boolean).map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Kepanjangan (opsional)</label>
+            <input
+              placeholder="Border Gateway Protocol"
+              value={form.expansion}
+              onChange={(e) => setForm({ ...form, expansion: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Definisi Bahasa Indonesia *</label>
+            <textarea
+              required
+              rows={3}
+              placeholder="Jelaskan secara ringkas dan jelas..."
+              value={form.definitionId}
+              onChange={(e) => setForm({ ...form, definitionId: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Contoh Penerapan (opsional)</label>
+            <input
+              placeholder="Peering BGP dual-ISP untuk redundansi."
+              value={form.example}
+              onChange={(e) => setForm({ ...form, example: e.target.value })}
+              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowCreate(false)}
+              className="rounded-lg border border-slate-700 px-4 py-2 text-slate-300 hover:bg-slate-800"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-sky-600 px-4 py-2 font-medium text-white hover:bg-sky-500"
+            >
+              Simpan Istilah
+            </button>
+          </div>
         </form>
-      )}
+      </Modal>
 
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <div className="relative flex-1 min-w-[200px]">
