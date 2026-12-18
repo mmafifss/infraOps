@@ -22,6 +22,13 @@
       "when": 1797603814455,
       "tag": "0002_outstanding_white_tiger",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797604345700,
+      "tag": "0003_clammy_victor_mancha",
+      "breakpoints": true
     }
   ]
 }

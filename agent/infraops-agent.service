@@ -1,0 +1,8 @@
+[Unit]
+Description=InfraOps Hub Metric Agent
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/infraops-agent.env
+ExecStart=/usr/local/bin/infraops-agent.sh

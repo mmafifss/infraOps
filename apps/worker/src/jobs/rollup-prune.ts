@@ -52,9 +52,14 @@ export async function runRollupAndPrune(
 ): Promise<{ rolledUpRows: number; droppedPartitions: string[] }> {
   // Always ensure future partitions exist first
   await ensureDailyPartitions(db, 'monitor_checks', 7, now);
+  await ensureDailyPartitions(db, 'metric_samples', 7, now);
   // Compute rollup BEFORE dropping partitions (per B4)
   const rolledUpRows = await rollupDailyMonitorStats(db);
   const cutoff = new Date(now.getTime() - retentionDays * 86_400_000);
-  const droppedPartitions = await dropPartitionsOlderThan(db, 'monitor_checks', cutoff);
-  return { rolledUpRows, droppedPartitions };
+  const droppedMonitorParts = await dropPartitionsOlderThan(db, 'monitor_checks', cutoff);
+  const droppedMetricParts = await dropPartitionsOlderThan(db, 'metric_samples', cutoff);
+  return {
+    rolledUpRows,
+    droppedPartitions: [...droppedMonitorParts, ...droppedMetricParts],
+  };
 }

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { and, desc, ilike, inArray, isNull, or, sql, type Database } from '@infraops/db';
-import { alerts, assets, ipAddresses, monitorDailyStats, monitors } from '@infraops/db';
+import { alerts, assets, ipAddresses, monitorDailyStats, monitors, runbooks } from '@infraops/db';
 import type { createAuthMiddleware } from '../plugins/auth.js';
 
 const SearchQuerySchema = z.object({
@@ -124,11 +124,27 @@ export function registerOverviewRoutes(
         .where(or(ilike(monitors.name, `%${q}%`), ilike(monitors.target, `%${q}%`)))
         .limit(8);
 
+      const matchedRunbooks = await db
+        .select({
+          id: runbooks.id,
+          title: runbooks.title,
+          category: runbooks.category,
+        })
+        .from(runbooks)
+        .where(
+          and(
+            isNull(runbooks.deletedAt),
+            sql`to_tsvector('simple', coalesce(${runbooks.title}, '') || ' ' || coalesce(${runbooks.contentMarkdown}, '')) @@ plainto_tsquery('simple', ${q})`,
+          ),
+        )
+        .limit(8);
+
       return {
         data: {
           assets: matchedAssets,
           ips: matchedIps,
           monitors: matchedMonitors,
+          runbooks: matchedRunbooks,
         },
       };
     },
