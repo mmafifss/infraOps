@@ -35,7 +35,9 @@ import { registerIpamRoutes } from './routes/ipam.js';
 import { registerLogRoutes } from './routes/logs.js';
 import { registerMetricsRoutes } from './routes/metrics.js';
 import { registerMonitorRoutes } from './routes/monitors.js';
+import { registerOperationsRoutes } from './routes/operations.js';
 import { registerOverviewRoutes } from './routes/overview.js';
+import { registerPlatformRoutes } from './routes/platform.js';
 import { registerReportRoutes } from './routes/reports.js';
 import { registerRunbookRoutes } from './routes/runbooks.js';
 import { registerSettingsRoutes } from './routes/settings.js';
@@ -183,6 +185,8 @@ export async function buildApp({ db, env, sseBroker }: BuildAppOptions) {
   registerLogRoutes(app, db, auth);
   registerReportRoutes(app, db, auth, env.APP_BASE_URL);
   registerGovernanceRoutes(app, db, auth, env.APP_SECRET_KEY);
+  registerOperationsRoutes(app, db, auth);
+  registerPlatformRoutes(app, db, auth, env.APP_SECRET_KEY);
   registerOverviewRoutes(app, db, auth);
   registerSseRoutes(app, auth, broker);
 

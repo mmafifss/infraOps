@@ -28,6 +28,13 @@ export const alertSourceEnum = pgEnum('alert_source', [
   'backup',
   'log_rule',
   'firewall_review',
+  'capacity_forecast',
+  'eol',
+  'cron',
+  'action_item',
+  'oncall_gap',
+  'config_changed',
+  'discovery',
 ]);
 
 export const alertSeverityEnum = pgEnum('alert_severity', ['critical', 'warning', 'info']);
@@ -75,6 +82,9 @@ export const alerts = pgTable(
     acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true }),
     resolvedAt: timestamp('resolved_at', { withTimezone: true }),
     incidentId: uuid('incident_id'),
+    escalationPolicyId: uuid('escalation_policy_id'),
+    escalationStep: integer('escalation_step').notNull().default(0),
+    nextEscalationAt: timestamp('next_escalation_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -110,6 +120,7 @@ export const notificationLog = pgTable(
       .references(() => notificationChannels.id, { onDelete: 'cascade' }),
     kind: notificationKindEnum('kind').notNull(),
     status: notificationStatusEnum('status').notNull(),
+    escalationStep: integer('escalation_step'),
     error: text('error'),
     sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
   },

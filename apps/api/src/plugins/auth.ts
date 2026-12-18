@@ -9,7 +9,7 @@ export const SESSION_COOKIE_NAME = 'ioh_session';
 export const CSRF_HEADER_NAME = 'x-csrf-token';
 
 export type UserRole = 'admin' | 'operator' | 'viewer';
-export type ApiTokenScope = 'agent' | 'backup_webhook' | 'log_ingest' | 'api';
+export type ApiTokenScope = 'agent' | 'backup_webhook' | 'log_ingest' | 'api' | 'cron' | 'metrics';
 
 export interface AuthContext {
   type: 'session' | 'token';

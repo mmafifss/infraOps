@@ -9,6 +9,8 @@ export * from './backup-score.js';
 export * from './cron.js';
 export * from './port-scan.js';
 export * from './log-parser.js';
+export * from './ops-math.js';
+export * from './infra-adapters.js';
 
 export const APP_NAME = 'InfraOps Hub';
 

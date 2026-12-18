@@ -1,0 +1,31 @@
+{
+  "title": "InfraOps Hub Overview",
+  "uid": "infraops-hub-main",
+  "schemaVersion": 39,
+  "panels": [
+    {
+      "id": 1,
+      "title": "Monitors UP",
+      "type": "stat",
+      "targets": [{ "expr": "sum(ioh_monitor_up)" }]
+    },
+    {
+      "id": 2,
+      "title": "Firing Alerts by Severity",
+      "type": "timeseries",
+      "targets": [{ "expr": "ioh_alerts_firing" }]
+    },
+    {
+      "id": 3,
+      "title": "Open Incidents",
+      "type": "stat",
+      "targets": [{ "expr": "ioh_incident_open_total" }]
+    },
+    {
+      "id": 4,
+      "title": "Service Operational Status",
+      "type": "bargauge",
+      "targets": [{ "expr": "ioh_service_status" }]
+    }
+  ]
+}

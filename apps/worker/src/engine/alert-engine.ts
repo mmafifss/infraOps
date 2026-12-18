@@ -21,7 +21,20 @@ import {
   type NotificationPayload,
 } from '@infraops/shared';
 
-export type AlertSource = 'monitor' | 'ssl' | 'metric' | 'backup' | 'log_rule' | 'firewall_review';
+export type AlertSource =
+  | 'monitor'
+  | 'ssl'
+  | 'metric'
+  | 'backup'
+  | 'log_rule'
+  | 'firewall_review'
+  | 'capacity_forecast'
+  | 'eol'
+  | 'cron'
+  | 'action_item'
+  | 'oncall_gap'
+  | 'config_changed'
+  | 'discovery';
 export type AlertSeverity = 'critical' | 'warning' | 'info';
 
 const SEVERITY_RANK: Record<AlertSeverity, number> = {

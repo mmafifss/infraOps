@@ -61,6 +61,10 @@ export const assets = pgTable(
     warrantyExpiry: timestamp('warranty_expiry', { withTimezone: true }),
     status: assetStatusEnum('status').notNull().default('active'),
     notes: text('notes'),
+    osProductSlug: text('os_product_slug'),
+    osCycle: text('os_cycle'),
+    externalSource: text('external_source'),
+    externalId: text('external_id'),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -68,6 +72,7 @@ export const assets = pgTable(
   (table) => [
     index('assets_hostname_idx').on(table.hostname),
     index('assets_status_idx').on(table.status),
+    unique('assets_external_source_id_uniq').on(table.externalSource, table.externalId),
   ],
 );
 

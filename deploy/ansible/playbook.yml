@@ -1,0 +1,33 @@
+---
+- name: Deploy InfraOps Hub
+  hosts: infraops
+  become: true
+  vars:
+    app_dir: /opt/infraops-hub
+    image_tag: "{{ infraops_tag | default('latest') }}"
+  tasks:
+    - name: Ensure app directory exists
+      ansible.builtin.file:
+        path: "{{ app_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Copy docker-compose.yml
+      ansible.builtin.copy:
+        src: ../docker-compose.yml
+        dest: "{{ app_dir }}/docker-compose.yml"
+        mode: '0644'
+
+    - name: Pull and start containers
+      ansible.builtin.command:
+        cmd: docker compose -f {{ app_dir }}/docker-compose.yml up -d --pull always
+      changed_when: true
+
+    - name: Wait for /readyz 200
+      ansible.builtin.uri:
+        url: http://127.0.0.1:3000/readyz
+        status_code: 200
+      register: ready_res
+      retries: 10
+      delay: 5
+      until: ready_res.status == 200

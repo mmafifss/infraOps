@@ -10,7 +10,7 @@ import type { createAuthMiddleware } from '../plugins/auth.js';
 
 const CreateTokenSchema = z.object({
   name: z.string().trim().min(1).max(120),
-  scope: z.enum(['agent', 'backup_webhook', 'log_ingest', 'api']),
+  scope: z.enum(['agent', 'backup_webhook', 'log_ingest', 'api', 'cron', 'metrics']),
   assetId: z.string().uuid().nullable().optional(),
   backupJobId: z.string().uuid().nullable().optional(),
 });

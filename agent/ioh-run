@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# ioh-run: Generic cron wrapper for InfraOps Hub (T-505)
+# Usage: INFRAOPS_URL=... INFRAOPS_TOKEN=... INFRAOPS_MONITOR_ID=... ./ioh-run -- <command>
+
+if [[ "${1:-}" == "--" ]]; then shift; fi
+if [[ $# -eq 0 ]]; then echo "Usage: ioh-run -- <command>" >&2; exit 1; fi
+
+curl -fsS -X POST "${INFRAOPS_URL%/}/api/v1/webhooks/cron" \
+  -H "Authorization: Bearer ${INFRAOPS_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d "{\"monitor_id\":\"${INFRAOPS_MONITOR_ID}\",\"event\":\"start\"}" >/dev/null || true
+
+set +e
+output=$("$@" 2>&1)
+rc=$?
+set -e
+
+tail_clean=$(printf '%s' "$output" | tail -c 1500 | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))' 2>/dev/null || echo '""')
+event="finish"
+if [[ $rc -ne 0 ]]; then event="fail"; fi
+
+curl -fsS -X POST "${INFRAOPS_URL%/}/api/v1/webhooks/cron" \
+  -H "Authorization: Bearer ${INFRAOPS_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -d "{\"monitor_id\":\"${INFRAOPS_MONITOR_ID}\",\"event\":\"${event}\",\"exit_code\":${rc},\"output_tail\":${tail_clean}}" >/dev/null
+
+exit $rc

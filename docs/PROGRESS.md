@@ -63,3 +63,11 @@
 - [x] T-408: Mobile responsiveness pass (drawer menu + viewport 390px)
 - [x] T-409: Playwright e2e smoke (`e2e/smoke.spec.ts`)
 - [x] T-410: Dokumentasi (`README.md`, `OPERATIONS.md`, `Caddyfile`, `nginx.conf`, `pnpm seed:demo`)
+
+## Fase 5 — Advanced Ops & Portfolio Differentiators
+- [x] T-501..T-504 (5A): Capacity OLS forecasts, `endoflife.date` sync, `lifecycle_findings` + UI
+- [x] T-505..T-511 (5B): Cron monitors + `ioh-run`, Changes + approver rules, Postmortems + Action Items + UI
+- [x] T-512..T-515 (5C): Service Catalog, status propagation, impact analysis & React Flow graf UI
+- [x] T-516..T-519 (5D): On-call schedules (`whoIsOnCall`), escalation engine & public `/status` page
+- [x] T-520..T-525 (5E): Network config backup (`ssh2` + TOFU + redaksi + diff) & nmap discovery
+- [x] T-526..T-534 (5F): Proxmox & VMware adapters, Prometheus `/metrics`, Grafana, Release CI, Ansible, Terraform & `PORTFOLIO.md`

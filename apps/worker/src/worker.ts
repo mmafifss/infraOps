@@ -4,6 +4,9 @@ import type { AppEnv } from '@infraops/shared';
 import { processAlertEvent, processAlertReminders } from './engine/alert-engine.js';
 import { computeNextMonitorState } from './engine/monitor-state.js';
 import { runBackupWatch } from './jobs/backup-watch.js';
+import { evaluateLifecycleFindings, runCapacityForecastJob } from './jobs/capacity-eol-watch.js';
+import { runActionItemReminders, runCronWatch } from './jobs/cron-watch.js';
+import { runEscalationWatch } from './jobs/escalation-watch.js';
 import { runFirewallReviewJob } from './jobs/firewall-review.js';
 import { evaluateLogRules } from './jobs/log-rules-watch.js';
 import { evaluateMetricsAndSilentAgents } from './jobs/metrics-watch.js';
@@ -220,9 +223,12 @@ export async function startWorkerLoop(db: Database, env: AppEnv) {
       await runSelfMonitoringTick(db);
       await evaluateMetricsAndSilentAgents(db, env.APP_SECRET_KEY);
       await runBackupWatch(db, env.APP_SECRET_KEY);
+      await runCronWatch(db, env.APP_SECRET_KEY);
+      await runEscalationWatch(db, env.APP_SECRET_KEY);
       await evaluateLogRules(db, env.APP_SECRET_KEY);
       await runFirewallReviewJob(db, env.APP_SECRET_KEY);
       await runExpiryAndMaintenanceReminders(db, env.APP_SECRET_KEY);
+      await runActionItemReminders(db, env.APP_SECRET_KEY);
     } catch (err) {
       console.error('Worker watch tick error:', err);
     }
@@ -234,6 +240,8 @@ export async function startWorkerLoop(db: Database, env: AppEnv) {
       await processAlertReminders(db, env.APP_SECRET_KEY);
       const { retentionDays } = await getWorkerSettings(db);
       await runRollupAndPrune(db, retentionDays);
+      await runCapacityForecastJob(db, env.APP_SECRET_KEY);
+      await evaluateLifecycleFindings(db, env.APP_SECRET_KEY);
       await runDatabaseBackup(env.DATABASE_URL);
     } catch (err) {
       console.error('Worker maintenance tick error:', err);

@@ -16,6 +16,8 @@ export const apiTokenScopeEnum = pgEnum('api_token_scope', [
   'backup_webhook',
   'log_ingest',
   'api',
+  'cron',
+  'metrics',
 ]);
 
 export const users = pgTable('users', {

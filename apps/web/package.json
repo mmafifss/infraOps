@@ -10,8 +10,11 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@dagrejs/dagre": "^3.1.5",
     "@tanstack/react-query": "^5.64.2",
     "@tanstack/react-table": "^8.20.6",
+    "@xyflow/react": "^13.1.0",
+    "diff": "^9.0.0",
     "lucide-react": "^0.473.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -22,6 +25,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
+    "@types/diff": "^8.0.0",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",

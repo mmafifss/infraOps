@@ -18,8 +18,12 @@ import { FirewallPage } from './pages/FirewallPage';
 import { IncidentsPage } from './pages/IncidentsPage';
 import { LogsPage } from './pages/LogsPage';
 import { MaintenancePage } from './pages/MaintenancePage';
+import { OperationsHubPage } from './pages/OperationsHubPage';
+import { PlatformOpsPage } from './pages/PlatformOpsPage';
+import { PublicStatusPage } from './pages/PublicStatusPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { RunbooksPage } from './pages/RunbooksPage';
+import { ServicesPage } from './pages/ServicesPage';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -54,6 +58,7 @@ export function App() {
           <BrowserRouter>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/status" element={<PublicStatusPage />} />
               <Route path="/dev/components" element={<div className="min-h-screen bg-slate-950 p-6 text-slate-100"><DevComponentsPage /></div>} />
               <Route
                 path="/"
@@ -74,6 +79,9 @@ export function App() {
                 <Route path="firewall" element={<FirewallPage />} />
                 <Route path="logs" element={<LogsPage />} />
                 <Route path="reports" element={<ReportsPage />} />
+                <Route path="services" element={<ServicesPage />} />
+                <Route path="operations" element={<OperationsHubPage />} />
+                <Route path="platform" element={<PlatformOpsPage />} />
                 <Route path="maintenance" element={<MaintenancePage />} />
                 <Route path="settings" element={<SettingsPage />} />
               </Route>
